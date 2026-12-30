@@ -7,6 +7,8 @@
 
 HawserDesk is licensed under the **Canyon Lake Labs Reciprocal Network License (`CLL-RCP-NET-A3C-1.0`)** — see [LICENSE](LICENSE). Third-party dependencies stay under their own upstream licenses; see [THIRD-PARTY.md](THIRD-PARTY.md).
 
+**Website:** <https://canyon-lake-labs.github.io/hawserdesk/> (source in `website/`, deployed via GitHub Pages).
+
 ---
 
 ## Architecture & threat model (summary)
@@ -37,6 +39,7 @@ hawserdesk/
 │   ├── Dockerfile
 │   └── test/
 ├── deploy/                      # docker-compose, Caddy, nginx examples
+├── website/                     # modern static landing site (GitHub Pages)
 ├── docs/architecture-threat-model.md
 ├── scripts/                     # checksums, fresh updater key helper
 ├── .env.example

@@ -8,30 +8,43 @@
 <link rel="stylesheet" href="/style.css">
 </head>
 <body>
+<div class="glow" aria-hidden="true"></div>
 <main>
-  <div class="mark" aria-hidden="true">H</div>
-  <p class="eyebrow">Self-hosted rendezvous</p>
-  <h1>HawserDesk server is online.</h1>
-  <p class="lede">Encrypted remote help signaling, TURN relay door, and status. No accounts, no invite wall, no telemetry.</p>
+  <header class="top">
+    <div class="mark" aria-hidden="true">
+      <svg viewBox="0 0 32 32" fill="none"><path d="M7 20c4-8 7-11 9-11s5 3 9 11" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/><path d="M7 12c4 8 7 11 9 11s5-3 9-11" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" opacity=".6"/><circle cx="16" cy="16" r="2.2" fill="currentColor"/></svg>
+    </div>
+    <span class="eyebrow">Self-hosted rendezvous</span>
+    <h1>HawserDesk server is <span class="grad">online.</span></h1>
+    <p class="lede">Encrypted remote-help signaling, optional TURN relay door, and status. No accounts, no invite wall, no telemetry.</p>
+    <div class="badges"><span class="badge live">v{{VERSION}}</span><span class="badge">protocol 1</span><span class="badge">{{LICENSE_ID}}</span></div>
+  </header>
   <div class="cards">
-    <section><h2>Endpoints</h2><ul>
-      <li><code>/ws</code> — WebSocket signaling</li>
-      <li><code>/relay</code> — TURN-over-WebSocket relay door</li>
-      <li><code>/healthz</code> — health JSON</li>
-      <li><code>/api/config</code> — public transport config</li>
-    </ul></section>
-    <section><h2>Client setup</h2><p>Open HawserDesk → Settings → Server URL and enter this origin. Custom servers work out of the box.</p></section>
+    <section>
+      <h2>Endpoints</h2>
+      <ul>
+        <li><code>/ws</code><span>WebSocket signaling rendezvous</span></li>
+        <li><code>/relay</code><span>Opaque TURN-over-WebSocket door</span></li>
+        <li><code>/healthz</code><span>Health JSON</span></li>
+        <li><code>/api/config</code><span>Public transport + RCP-NET config</span></li>
+      </ul>
+    </section>
+    <section>
+      <h2>Client setup</h2>
+      <p>Open HawserDesk → <strong>Settings → Rendezvous server URL</strong> and enter this origin. Custom servers work out of the box, with no account or invite required.</p>
+      <p class="muted">Terminate TLS with Caddy or nginx and proxy WebSockets for <code>/ws</code> and <code>/relay</code>.</p>
+    </section>
   </div>
   <section class="rcp">
-    <h2>RCP-NET source offer ({{LICENSE_ID}})</h2>
+    <div class="rcp-head"><span class="dot"></span><h2>RCP-NET source offer <code>{{LICENSE_ID}}</code></h2></div>
     <p>This self-hosted server is running HawserDesk v{{VERSION}}. Under the Canyon Lake Labs Reciprocal Network License, network operators must offer Corresponding Source to Remote Users.</p>
     <ul>
-      <li>Source repository: <a href="{{SOURCE_REPO_URL}}">{{SOURCE_REPO_URL}}</a></li>
-      <li>Source tarball: <a href="{{SOURCE_TARBALL_URL}}">{{SOURCE_TARBALL_URL}}</a></li>
-      <li>License text: <a href="{{LICENSE_URL}}">{{LICENSE_URL}}</a></li>
+      <li><span>Source repository</span><a href="{{SOURCE_REPO_URL}}">{{SOURCE_REPO_URL}}</a></li>
+      <li><span>Source tarball</span><a href="{{SOURCE_TARBALL_URL}}">{{SOURCE_TARBALL_URL}}</a></li>
+      <li><span>License text</span><a href="{{LICENSE_URL}}">{{LICENSE_URL}}</a></li>
     </ul>
   </section>
-  <footer>HawserDesk · <a href="{{LICENSE_URL}}">{{LICENSE_ID}}</a> · configured via <code>SOURCE_REPO_URL</code> / <code>SOURCE_TARBALL_URL</code></footer>
+  <footer><span>HawserDesk</span><span><a href="{{LICENSE_URL}}">{{LICENSE_ID}}</a> · configured via <code>SOURCE_REPO_URL</code> / <code>SOURCE_TARBALL_URL</code></span></footer>
 </main>
 </body>
 </html>
