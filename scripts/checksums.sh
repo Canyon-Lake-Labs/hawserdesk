@@ -15,7 +15,8 @@ if [ ! -d "$OUT_DIR" ]; then
 fi
 ROOT_DIR="$(pwd)"
 cd "$OUT_DIR"
-mapfile -t ARTIFACTS < <(find . -maxdepth 4 -type f \( \
+ARTIFACTS=()
+while IFS= read -r artifact; do ARTIFACTS+=("$artifact"); done < <(find . -maxdepth 4 -type f \( \
   -name '*.msi' -o -name '*.exe' -o -name '*.AppImage' -o -name '*.deb' \
   -o -name '*.rpm' -o -name '*.dmg' -o -name '*.zip' -o -name '*.tar.gz' \) \
   ! -name '*.sig' ! -name '*.minisig' \
