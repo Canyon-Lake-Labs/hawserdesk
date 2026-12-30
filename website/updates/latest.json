@@ -1,23 +1,23 @@
 {
-  "version": "0.1.1",
-  "notes": "HawserDesk 0.1.1: signed self-updates, macOS universal build, account profiles, and CLL API server.",
-  "pub_date": "2026-12-30T18:22:13.079Z",
+  "version": "0.1.2",
+  "notes": "HawserDesk 0.1.2: fixed account sign-in/register (CORS), modal/form input handling, remote ID + code connect flow, and refreshed blue/slate UI.",
+  "pub_date": "2026-12-30T19:24:36.380Z",
   "platforms": {
     "windows-x86_64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVTcWRRR2J4am1EVEw2bE4wa2dodmptSDNDb0J0VVBXMkRXUUgycXdXSkd2ZzY3SUtrWTIxTWNTWGpoVEVhYXhjcVEwVnFsRUZiOTRwNEhhakFPelVUSmlZbUxjTk9ET3dZPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4NjUzOTY3CWZpbGU6SGF3c2VyRGVza18wLjEuMV94NjQtc2V0dXAuZXhlCXZlcnNpb246MC4xLjEKaHkzQWJ3MGxwTjFQWXk3UnRtZGdQaWNOTkNwYklKV2habW1BMUlkMVdFUEJZUFp5aWRJSWJQSlBQYXlqR3laRzA4MW03UFR4a2ZUNEMvcTdjc0RGRHc9PQo=",
-      "url": "https://github.com/Canyon-Lake-Labs/hawserdesk/releases/download/v0.1.1/HawserDesk_0.1.1_x64-setup.exe"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVTcWRRR2J4am1EVElmdWFpc1V3Nyswa1MzeEVzQTd4QTdudWpOa25pd2tDR0VlN1ZqM0lzQ21zVkM3dG80M3NzRStubUZQZ1cyakgva1ROZ3pDaFV6WFNjek5KK20xTUFBPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4NjU3OTQ1CWZpbGU6SGF3c2VyRGVza18wLjEuMl94NjQtc2V0dXAuZXhlCXZlcnNpb246MC4xLjIKMW00cWxsTDBhWVNhdk9NY256YkgyRktYcmFobE92Z2dQSTUvOTg2U2pEd0lWRmFNd0daQlFpTmZJREh4cExzMCtJMFkwRjIxYzFDVEhuMTdFbEtBQXc9PQo=",
+      "url": "https://github.com/Canyon-Lake-Labs/hawserdesk/releases/download/v0.1.2/HawserDesk_0.1.2_x64-setup.exe"
     },
     "linux-x86_64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVTcWRRR2J4am1EVE9rZ2RFQ1ZVcTlLS2h4UmNsejNYaHk4cUxSOTlIUUxteXhsYXhFckxaVFlUZFA3SlZzazUvR0dBMitJVW8zbmxWcFFHUXB5Y2s2RXVqS09yajIyL3djPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4NjU0MDE1CWZpbGU6SGF3c2VyRGVza18wLjEuMV9hbWQ2NC5BcHBJbWFnZQl2ZXJzaW9uOjAuMS4xCkVnbXVhM3pmRU84RGV4MTVIRElkUkN4ak1HSVJrWE4wc3dXQjJob2JVSjJvVHB1VDc2NUx6WVk2Qi9BeExZdWhhVUl1TE1zOGtkVEtsOVE1N0ovOENRPT0K",
-      "url": "https://github.com/Canyon-Lake-Labs/hawserdesk/releases/download/v0.1.1/HawserDesk_0.1.1_amd64.AppImage"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVTcWRRR2J4am1EVERMenhkbU9tUko1RDNqVUtpTG1IZ3UrZjhxOVdDdzdmdzYzcWhHTlVwWDYrd1pKaDN1RUcxUlc0eS9aN2VtUlNRNTRNb3pOejJ4MGFMK1pOS2xNcFFVPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4NjU3Nzc4CWZpbGU6SGF3c2VyRGVza18wLjEuMl9hbWQ2NC5BcHBJbWFnZQl2ZXJzaW9uOjAuMS4yCkZiM29zcS9YaCtGL0NKMnBYazNTN3pJUE9FZTVEYkx0Wk9LNm01aWUvaWw4RjBzMS9sK3pHSnpjZ0hSRXhpZ3BVTEdXajZBT1duUWEwdnFrZFlJYUR3PT0K",
+      "url": "https://github.com/Canyon-Lake-Labs/hawserdesk/releases/download/v0.1.2/HawserDesk_0.1.2_amd64.AppImage"
     },
     "darwin-aarch64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVTcWRRR2J4am1EVEdtY0dyRHBuT3MyeEtxSVVLcXdFaUVxdUlpWTRacTZPQWxRZk1zb1dNUW1RWjJWcjVBUWQxY05oRmhseExkWEQ2TlNWM1c2bzhuUGxXdEloOTIxblFZPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4NjU0ODA0CWZpbGU6SGF3c2VyRGVzay5hcHAudGFyLmd6CXZlcnNpb246MC4xLjEKbm5TQXFYeXVTU1NCZmRueUhPWXhkNitFMllyanNqSCtoUldZTmJyLzBZM3JIZWkxbG9hMFNtc3FFVjRNTnJ2RmlNK3lHVU1hKzIrVElSc3F3bXNjQXc9PQo=",
-      "url": "https://github.com/Canyon-Lake-Labs/hawserdesk/releases/download/v0.1.1/HawserDesk_0.1.1_universal.app.tar.gz"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVTcWRRR2J4am1EVEVsK3hIV0Q0SFMwYWZYQ0lJajV4b3I1MlpTTVdVYWx0a2tUZWxvU1lHdFVLNUpLV01EUm5JVktZa2lZUTlhWEUrR083UTFkcGVxY1haWG1uTmMxS1EwPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4NjU4Mjk4CWZpbGU6SGF3c2VyRGVzay5hcHAudGFyLmd6CXZlcnNpb246MC4xLjIKeS9ZNTA4aG5FWk1FTmNOZy9COHlDbGx2NlhPUDVBMTE2cytSZnhTdk0yYkVveDNTUnA2ZnFoWUxqY2RtTWdmWGdsZ25rWmhBNmlFVjZkdWN2bE1uQ1E9PQo=",
+      "url": "https://github.com/Canyon-Lake-Labs/hawserdesk/releases/download/v0.1.2/HawserDesk_0.1.2_universal.app.tar.gz"
     },
     "darwin-x86_64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVTcWRRR2J4am1EVEdtY0dyRHBuT3MyeEtxSVVLcXdFaUVxdUlpWTRacTZPQWxRZk1zb1dNUW1RWjJWcjVBUWQxY05oRmhseExkWEQ2TlNWM1c2bzhuUGxXdEloOTIxblFZPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4NjU0ODA0CWZpbGU6SGF3c2VyRGVzay5hcHAudGFyLmd6CXZlcnNpb246MC4xLjEKbm5TQXFYeXVTU1NCZmRueUhPWXhkNitFMllyanNqSCtoUldZTmJyLzBZM3JIZWkxbG9hMFNtc3FFVjRNTnJ2RmlNK3lHVU1hKzIrVElSc3F3bXNjQXc9PQo=",
-      "url": "https://github.com/Canyon-Lake-Labs/hawserdesk/releases/download/v0.1.1/HawserDesk_0.1.1_universal.app.tar.gz"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVTcWRRR2J4am1EVEVsK3hIV0Q0SFMwYWZYQ0lJajV4b3I1MlpTTVdVYWx0a2tUZWxvU1lHdFVLNUpLV01EUm5JVktZa2lZUTlhWEUrR083UTFkcGVxY1haWG1uTmMxS1EwPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4NjU4Mjk4CWZpbGU6SGF3c2VyRGVzay5hcHAudGFyLmd6CXZlcnNpb246MC4xLjIKeS9ZNTA4aG5FWk1FTmNOZy9COHlDbGx2NlhPUDVBMTE2cytSZnhTdk0yYkVveDNTUnA2ZnFoWUxqY2RtTWdmWGdsZ25rWmhBNmlFVjZkdWN2bE1uQ1E9PQo=",
+      "url": "https://github.com/Canyon-Lake-Labs/hawserdesk/releases/download/v0.1.2/HawserDesk_0.1.2_universal.app.tar.gz"
     }
   }
 }
