@@ -28,7 +28,9 @@ if ($Portable) {
 Push-Location "apps/desktop"
 try {
   npm run build
+  if ($LASTEXITCODE -ne 0) { throw "frontend build failed" }
   npx tauri build --bundles msi,nsis @configArgs
+  if ($LASTEXITCODE -ne 0) { throw "tauri build failed with exit code $LASTEXITCODE" }
 } finally {
   Pop-Location
 }
