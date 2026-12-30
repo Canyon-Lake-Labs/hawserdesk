@@ -1,0 +1,23 @@
+{
+  "version": "0.1.1",
+  "notes": "HawserDesk 0.1.1: signed self-updates, macOS universal build, account profiles, and CLL API server.",
+  "pub_date": "2026-12-30T18:22:13.079Z",
+  "platforms": {
+    "windows-x86_64": {
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVTcWRRR2J4am1EVEw2bE4wa2dodmptSDNDb0J0VVBXMkRXUUgycXdXSkd2ZzY3SUtrWTIxTWNTWGpoVEVhYXhjcVEwVnFsRUZiOTRwNEhhakFPelVUSmlZbUxjTk9ET3dZPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4NjUzOTY3CWZpbGU6SGF3c2VyRGVza18wLjEuMV94NjQtc2V0dXAuZXhlCXZlcnNpb246MC4xLjEKaHkzQWJ3MGxwTjFQWXk3UnRtZGdQaWNOTkNwYklKV2habW1BMUlkMVdFUEJZUFp5aWRJSWJQSlBQYXlqR3laRzA4MW03UFR4a2ZUNEMvcTdjc0RGRHc9PQo=",
+      "url": "https://github.com/Canyon-Lake-Labs/hawserdesk/releases/download/v0.1.1/HawserDesk_0.1.1_x64-setup.exe"
+    },
+    "linux-x86_64": {
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVTcWRRR2J4am1EVE9rZ2RFQ1ZVcTlLS2h4UmNsejNYaHk4cUxSOTlIUUxteXhsYXhFckxaVFlUZFA3SlZzazUvR0dBMitJVW8zbmxWcFFHUXB5Y2s2RXVqS09yajIyL3djPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4NjU0MDE1CWZpbGU6SGF3c2VyRGVza18wLjEuMV9hbWQ2NC5BcHBJbWFnZQl2ZXJzaW9uOjAuMS4xCkVnbXVhM3pmRU84RGV4MTVIRElkUkN4ak1HSVJrWE4wc3dXQjJob2JVSjJvVHB1VDc2NUx6WVk2Qi9BeExZdWhhVUl1TE1zOGtkVEtsOVE1N0ovOENRPT0K",
+      "url": "https://github.com/Canyon-Lake-Labs/hawserdesk/releases/download/v0.1.1/HawserDesk_0.1.1_amd64.AppImage"
+    },
+    "darwin-aarch64": {
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVTcWRRR2J4am1EVEdtY0dyRHBuT3MyeEtxSVVLcXdFaUVxdUlpWTRacTZPQWxRZk1zb1dNUW1RWjJWcjVBUWQxY05oRmhseExkWEQ2TlNWM1c2bzhuUGxXdEloOTIxblFZPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4NjU0ODA0CWZpbGU6SGF3c2VyRGVzay5hcHAudGFyLmd6CXZlcnNpb246MC4xLjEKbm5TQXFYeXVTU1NCZmRueUhPWXhkNitFMllyanNqSCtoUldZTmJyLzBZM3JIZWkxbG9hMFNtc3FFVjRNTnJ2RmlNK3lHVU1hKzIrVElSc3F3bXNjQXc9PQo=",
+      "url": "https://github.com/Canyon-Lake-Labs/hawserdesk/releases/download/v0.1.1/HawserDesk_0.1.1_universal.app.tar.gz"
+    },
+    "darwin-x86_64": {
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVTcWRRR2J4am1EVEdtY0dyRHBuT3MyeEtxSVVLcXdFaUVxdUlpWTRacTZPQWxRZk1zb1dNUW1RWjJWcjVBUWQxY05oRmhseExkWEQ2TlNWM1c2bzhuUGxXdEloOTIxblFZPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4NjU0ODA0CWZpbGU6SGF3c2VyRGVzay5hcHAudGFyLmd6CXZlcnNpb246MC4xLjEKbm5TQXFYeXVTU1NCZmRueUhPWXhkNitFMllyanNqSCtoUldZTmJyLzBZM3JIZWkxbG9hMFNtc3FFVjRNTnJ2RmlNK3lHVU1hKzIrVElSc3F3bXNjQXc9PQo=",
+      "url": "https://github.com/Canyon-Lake-Labs/hawserdesk/releases/download/v0.1.1/HawserDesk_0.1.1_universal.app.tar.gz"
+    }
+  }
+}
