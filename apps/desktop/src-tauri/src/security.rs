@@ -60,7 +60,7 @@ impl ConsentGate {
 }
 
 /// Global emergency disconnect shortcut: Ctrl + Alt + Shift + Q.
-pub const EMERGENCY_SHORTCUT: &str = "Ctrl+Alt+Shift+Q";
+pub const EMERGENCY_SHORTCUT: &str = "Ctrl+Alt+Shift+K";
 
 /// Session bar metadata shown whenever capture or control is active.
 #[derive(Clone, Debug, Serialize, Deserialize)]

@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: LicenseRef-CLL-RCP-NET-A3C-1.0 -->
+<!--
+  Per-user MSI hook for HawserDesk (no UAC).
+  Tauri's WiX template is per-machine by default. This fragment adds a
+  per-user marker and companion properties for the per-user MSI build:
+    msiexec /i HawserDesk_<version>_x64_en-US.msi ALLUSERS=2 MSIINSTALLPERUSER=1
+  The build script uses that invocation for the per-user variant; the NSIS
+  currentUser installer is the primary zero-UAC install path.
+-->
+<Wix xmlns="http://schemas.microsoft.com/wix/2006/wi">
+  <Fragment>
+    <Property Id="HAWSERDESK_PER_USER" Value="1" />
+    <Property Id="HAWSERDESK_PORTABLE_HINT" Value="%LocalAppData%\Programs\HawserDesk" />
+    <CustomAction Id="HawserDeskSetPerUserProps" Property="HAWSERDESK_PER_USER" Value="1" />
+    <InstallExecuteSequence>
+      <Custom Action="HawserDeskSetPerUserProps" Before="CostInitialize">NOT Installed</Custom>
+    </InstallExecuteSequence>
+  </Fragment>
+</Wix>

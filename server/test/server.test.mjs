@@ -75,6 +75,13 @@ test('status, health, and public config', async () => {
   assert.equal(cfg.json.websocket, '/ws');
   assert.equal(cfg.json.relay, '/relay');
   assert.equal(cfg.json.turnEnabled, true);
+  assert.equal(cfg.json.license, 'CLL-RCP-NET-A3C-1.0');
+  assert.ok(cfg.json.source_repo_url.length > 0);
+  assert.ok(cfg.json.source_tarball_url.length > 0);
+  assert.equal(cfg.json.source_offer.license, 'CLL-RCP-NET-A3C-1.0');
+  const home = await request('/', 'GET', { Host: '127.0.0.1' });
+  assert.match(home.body, /RCP-NET source offer/);
+  assert.match(home.body, /SOURCE_REPO_URL|github.com/);
   assert.equal((await request('/', 'GET', { Host: 'evil.test' })).status, 404);
   assert.equal((await request('/', 'GET', { Host: '127.0.0.1' })).status, 200);
 });

@@ -1,0 +1,18 @@
+[package]
+name = "hawserdesk-cli"
+version = "0.1.0"
+edition = "2021"
+license = "LicenseRef-CLL-RCP-NET-A3C-1.0"
+description = "Headless connectivity, code, TURN/relay, and RCP-NET diagnostics for HawserDesk"
+publish = false
+
+[[bin]]
+name = "hawserdesk-cli"
+path = "src/main.rs"
+
+[dependencies]
+hawserdesk-core = { path = "../hawserdesk-core" }
+serde_json = "1"
+tokio = { version = "1", features = ["macros", "net", "rt-multi-thread", "time"] }
+tokio-tungstenite = "0.29"
+url = "2"

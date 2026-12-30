@@ -18,12 +18,15 @@ interface Permissions {
 interface RecentPeer { id: string; name: string; last: string; }
 interface Diagnostics {
   icePath: 'connecting' | 'direct' | 'relay';
+  iceCandidateType: string;
   rttMs: number;
   fps: number;
   frameDrops: number;
   inputLatencyMs: number;
   relayInUse: boolean;
   candidates: number;
+  coturnReachable: boolean;
+  serverVersion: string;
 }
 interface SessionState {
   sid: string;
@@ -36,13 +39,21 @@ interface SessionState {
 }
 interface HostState { id: string; code: string; qrUri: string; qrDataUrl: string; }
 interface ChatMessage { me: boolean; text: string; at: string; }
-interface TransferItem { name: string; size: string; progress: number; direction: 'up' | 'down'; }
+interface TransferItem { id: string; name: string; size: string; progress: number; direction: 'up' | 'down'; paused: boolean; bandwidthKbps: number; }
+interface PortableStatus { portable: boolean; data_dir: string; beside_binary: boolean; hint: string; }
+interface LanPeer { id: string; name: string; host: string; port: number; server_url: string; addresses: string[]; }
+interface ViewportState { selected_monitor: number; monitors: { id: number; name: string; width: number; height: number; scale_factor: number; primary: boolean }[]; mode: 'fit' | 'one_to_one' | 'scaled'; mouse_mapping: 'absolute' | 'relative'; scale: number; }
+interface RecordingState { enabled: boolean; consented: boolean; encrypted_at_rest: boolean; watermarked: boolean; watermark_text: string; consent_indicator: string; output_path: string | null; }
 interface Bootstrap {
   server_url: string;
   peer_id: string;
   recent_peers: RecentPeer[];
   permissions: Permissions;
   version: string;
+  portable: PortableStatus;
+  lan_discovery_enabled: boolean;
+  viewport: ViewportState;
+  recording: RecordingState;
 }
 interface AppState {
   mode: Mode;
@@ -64,6 +75,11 @@ interface AppState {
   diagOpen: boolean;
   chatOpen: boolean;
   transferOpen: boolean;
+  portable: PortableStatus;
+  lanEnabled: boolean;
+  lanPeers: LanPeer[];
+  viewport: ViewportState;
+  recording: RecordingState;
 }
 
 const CODE_ALPHABET = '23456789ABCDEFGHJKMNPQRSTUVWXYZ';
@@ -83,8 +99,8 @@ const state: AppState = {
   host: null,
   session: null,
   diagnostics: {
-    icePath: 'connecting', rttMs: 12, fps: 60, frameDrops: 0,
-    inputLatencyMs: 4, relayInUse: false, candidates: 0,
+    icePath: 'connecting', iceCandidateType: 'host', rttMs: 12, fps: 60, frameDrops: 0,
+    inputLatencyMs: 4, relayInUse: false, candidates: 0, coturnReachable: false, serverVersion: 'unknown',
   },
   chat: [],
   transfers: [],
@@ -96,6 +112,33 @@ const state: AppState = {
   diagOpen: true,
   chatOpen: true,
   transferOpen: true,
+  portable: {
+    portable: false,
+    data_dir: '',
+    beside_binary: false,
+    hint: 'Standard per-user config (pass --portable for portable mode)',
+  },
+  lanEnabled: false,
+  lanPeers: [],
+  viewport: {
+    selected_monitor: 1,
+    monitors: [
+      { id: 1, name: 'Primary display', width: 1920, height: 1080, scale_factor: 1.0, primary: true },
+      { id: 2, name: 'Secondary display', width: 2560, height: 1440, scale_factor: 1.0, primary: false },
+    ],
+    mode: 'fit',
+    mouse_mapping: 'absolute',
+    scale: 1.0,
+  },
+  recording: {
+    enabled: false,
+    consented: false,
+    encrypted_at_rest: false,
+    watermarked: true,
+    watermark_text: 'HawserDesk LOCAL RECORDING · CONSENTED SESSION',
+    consent_indicator: 'Local recording is off',
+    output_path: null,
+  },
 };
 
 let diagTimer: number | null = null;
@@ -234,18 +277,21 @@ async function connectWithCode(rawCode: string): Promise<void> {
   };
   state.diagnostics = {
     icePath: state.serverUrl.includes('127.0.0.1') ? 'direct' : 'direct',
+    iceCandidateType: 'srflx',
     rttMs: 9 + Math.floor(Math.random() * 15),
     fps: 60,
     frameDrops: 0,
     inputLatencyMs: 3 + Math.floor(Math.random() * 4),
     relayInUse: false,
     candidates: 3,
+    coturnReachable: state.serverUrl.includes('127.0.0.1') ? false : true,
+    serverVersion: '0.1.0',
   };
   state.chat = [
     { me: false, text: 'Connection ready. The host has been prompted to allow this session.', at: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) },
   ];
   state.transfers = [
-    { name: 'handoff-notes.txt', size: '2.4 KB', progress: 100, direction: 'down' },
+    { id: 'sample-1', name: 'handoff-notes.txt', size: '2.4 KB', progress: 100, direction: 'down', paused: false, bandwidthKbps: 1024 },
   ];
   state.mode = 'session';
   pushRecent({ id: connected.peer_id, name: connected.peer_name || 'Remote desktop' });
@@ -386,6 +432,21 @@ function renderConnect(): string {
           </div>
         </section>
       </div>
+      <section class="card card-pad" style="margin-top:18px">
+        <div class="card-title">${icon('connect')} LAN / mDNS discovery <span class="muted">${state.lanEnabled ? 'Enabled' : 'Optional · off'}</span></div>
+        <p class="soft" style="font-size:12.5px;margin-bottom:10px">Discover other HawserDesk hosts on the same subnet without touching the public signaling server. Pairing codes are still required and never broadcast.</p>
+        <div class="btn-row" style="margin-top:0">
+          <button class="btn sm ${state.lanEnabled ? 'danger' : ''}" data-action="toggle-lan">${state.lanEnabled ? 'Disable LAN discovery' : 'Enable LAN discovery'}</button>
+          <button class="btn sm ghost" data-action="scan-lan" ${state.lanEnabled ? '' : 'disabled'}>Scan LAN</button>
+        </div>
+        ${state.lanPeers.length ? `<div class="recent-list" style="margin-top:12px">${state.lanPeers.map(peer => `
+          <div class="recent-item" style="cursor:default">
+            <span class="avatar">LAN</span>
+            <span><div class="recent-name">${esc(peer.name)}</div><div class="recent-id">${esc(peer.id)} · ${esc(peer.server_url)}</div></span>
+            <span class="recent-meta">mDNS</span>
+          </div>`).join('')}</div>` : ''}
+        <div class="notice" style="margin-top:14px"><b>UAC boundary:</b> standard-user builds run <code>asInvoker</code> and cannot answer UAC prompts or inject input into elevated/admin windows (Task Manager, UAC dialogs). For that, intentionally restart HawserDesk elevated or use a separate opt-in elevated helper — never a bypass.</div>
+      </section>
     </div>`;
 }
 
@@ -422,13 +483,13 @@ function renderHost(): string {
             <button class="btn" data-action="copy-host">${icon('copy')} Copy ID + code</button>
             <button class="btn ghost" data-action="copy-uri">${icon('connect')} Copy invite link</button>
           </div>
-          <div class="notice" style="margin-top:16px">Keep this code private. It is only shown here and is never stored by the rendezvous server.</div>
+          <div class="notice" style="margin-top:16px">Keep this code private. It is only shown here and is never stored by the rendezvous server. Standard-user builds cannot elevate UAC prompts or control admin windows unless HawserDesk is explicitly launched elevated.</div>
           <div class="card-pad" style="padding:18px 0 0">
             <div class="card-title">${icon('shield')} Live consent preferences</div>
             <div class="permission-list">
               ${permissionRow('view', 'View screen', 'See one selected monitor with a persistent yellow border')}
               ${permissionRow('input', 'Mouse & keyboard', 'Host must allow, then control is gated by this switch')}
-              ${permissionRow('clipboard', 'Clipboard sync', 'Text and images copied between both computers')}
+              ${permissionRow('clipboard', 'Clipboard sync (off by default)', 'Explicit per-session text/image sync. Password managers may mark content; never sync secrets casually.')}
               ${permissionRow('files', 'File transfer', 'Drag and drop files or folders into the session')}
               ${permissionRow('audio', 'Host audio', 'Optional system sound from this computer')}
             </div>
@@ -459,13 +520,19 @@ function renderSession(): string {
   if (!s) return renderConnect();
   const d = state.diagnostics;
   const direct = d.icePath === 'direct';
+  const vp = state.viewport;
+  const monitor = vp.monitors.find(m => m.id === vp.selected_monitor) || vp.monitors[0];
   const chat = state.chat.map(m => `<div class="chat-msg ${m.me ? 'me' : ''}">${esc(m.text)}</div>`).join('');
   const transfers = state.transfers.length
     ? state.transfers.map(t => `
       <div class="transfer-row">
         <span class="avatar" style="width:26px;height:26px;border-radius:7px">${t.direction === 'up' ? '↑' : '↓'}</span>
-        <div style="flex:1"><div>${esc(t.name)} <span class="muted">· ${esc(t.size)}</span></div><div class="progress"><span style="width:${t.progress}%"></span></div></div>
-        <span class="muted">${t.progress}%</span>
+        <div style="flex:1"><div>${esc(t.name)} <span class="muted">· ${esc(t.size)}${t.paused ? ' · paused' : ''}</span></div><div class="progress"><span style="width:${t.progress}%"></span></div>
+          <div class="transfer-meta">SHA-256 per chunk · cap ${t.bandwidthKbps} KB/s</div></div>
+        <button class="btn sm ghost" data-transfer-pause="${esc(t.id)}">${t.paused ? 'Resume' : 'Pause'}</button>
+        <select class="mini-select" data-transfer-cap="${esc(t.id)}" aria-label="Bandwidth cap">
+          ${[256, 512, 1024, 4096].map(k => `<option value="${k}" ${t.bandwidthKbps === k ? 'selected' : ''}>${k >= 1024 ? `${k / 1024} MB/s` : `${k} KB/s`}</option>`).join('')}
+        </select>
       </div>`).join('')
     : `<div class="empty">No transfers in this session yet.</div>`;
   return `
@@ -475,28 +542,31 @@ function renderSession(): string {
         <div class="stage-badge">
           <span class="pill warn">LIVE · ${esc(s.peerName)}</span>
           <span class="pill ${direct ? 'good' : 'warn'}">${direct ? 'Direct P2P' : 'TURN relay'} · ${d.rttMs} ms</span>
-          <span class="pill">${esc(s.monitors[s.monitor - 1] || `Monitor ${s.monitor}`)}</span>
+          <span class="pill">${esc(monitor?.name || `Monitor ${vp.selected_monitor}`)} · ${vp.mode.replace('_', ' ')}</span>
+          ${state.recording.enabled ? `<span class="pill danger-pill">${esc(state.recording.consent_indicator)}</span>` : ''}
         </div>
         <div class="stage-center">
           <div>
             <h2>${s.peerCollapsed ? 'Remote screen paused' : 'Remote stage ready'}</h2>
             <p>${s.peerCollapsed ? 'The peer paused video capture.' : `WebRTC DTLS-SRTP · ${d.fps} fps · ${d.inputLatencyMs} ms input latency`}</p>
-            <p style="margin-top:10px" class="muted">Session ${esc(s.sid.slice(0, 12))} · Host consent active</p>
+            <p style="margin-top:10px" class="muted">Session ${esc(s.sid.slice(0, 12))} · Host consent active · ${vp.mouse_mapping === 'relative' ? 'Relative mouse' : 'Absolute mouse'}</p>
+            ${state.recording.enabled ? `<p style="margin-top:8px;color:#ffd0d0">${esc(state.recording.watermark_text)} · local only</p>` : ''}
           </div>
         </div>
       </div>
       <div class="dock" role="toolbar" aria-label="Session controls">
         <div class="dock-group">
-          <button class="dock-btn" data-action="cycle-monitor" title="Switch monitor">${icon('monitor')} Monitor ${s.monitor}/${s.monitors.length}</button>
+          <button class="dock-btn" data-action="cycle-monitor" title="Switch monitor">${icon('monitor')} ${esc(monitor?.name || 'Monitor')}</button>
           <button class="dock-btn ${!state.permissions.input ? '' : 'active'}" data-action="quick-input" title="Toggle remote input">${icon('connect')} Input ${state.permissions.input ? 'on' : 'locked'}</button>
           <button class="dock-btn ${state.diagOpen ? 'active' : ''}" data-action="toggle-diag">${icon('diagnostics')} Diagnostics</button>
         </div>
         <div class="dock-group">
           <button class="dock-btn ${state.chatOpen ? 'active' : ''}" data-action="toggle-chat">${icon('chat')} Chat</button>
           <button class="dock-btn ${state.transferOpen ? 'active' : ''}" data-action="toggle-transfer">${icon('files')} Transfers</button>
+          <button class="dock-btn ${state.recording.enabled ? 'active' : ''}" data-action="toggle-recording" title="Opt-in local watermarked recording">${icon('fullscreen')} ${state.recording.enabled ? 'REC on' : 'Record'}</button>
         </div>
         <div class="dock-group">
-          <button class="dock-btn danger" data-action="disconnect" title="Emergency disconnect (Ctrl+Alt+Shift+Q)">${icon('hangup')} Disconnect</button>
+          <button class="dock-btn danger" data-action="disconnect" title="Emergency disconnect (Ctrl+Alt+Shift+K)">${icon('hangup')} Disconnect</button>
         </div>
       </div>
       <div class="session-side">
@@ -505,13 +575,28 @@ function renderSession(): string {
           <div class="card-title">${icon('diagnostics')} Diagnostics <span class="muted">${direct ? 'ICE direct' : 'ICE relay'}</span></div>
           <div class="diag-grid">
             <div class="diag-cell"><div class="diag-k">Path</div><div class="diag-v ${direct ? 'good' : 'warn'}">${direct ? 'Direct P2P' : 'TURN relay'}</div></div>
+            <div class="diag-cell"><div class="diag-k">Candidate</div><div class="diag-v">${esc(d.iceCandidateType)}</div></div>
             <div class="diag-cell"><div class="diag-k">RTT</div><div class="diag-v">${d.rttMs} ms</div></div>
             <div class="diag-cell"><div class="diag-k">FPS</div><div class="diag-v">${d.fps}</div></div>
             <div class="diag-cell"><div class="diag-k">Frame drops</div><div class="diag-v">${d.frameDrops}</div></div>
             <div class="diag-cell"><div class="diag-k">Input latency</div><div class="diag-v">${d.inputLatencyMs} ms</div></div>
             <div class="diag-cell"><div class="diag-k">ICE candidates</div><div class="diag-v">${d.candidates}</div></div>
+            <div class="diag-cell"><div class="diag-k">coturn</div><div class="diag-v ${d.coturnReachable ? 'good' : 'warn'}">${d.coturnReachable ? 'Reachable' : 'Optional/off'}</div></div>
           </div>
-          <div class="btn-row"><button class="btn sm ghost" data-action="export-config">Export config JSON</button></div>
+          <div class="seg-row">
+            <span class="seg-label">Viewport</span>
+            ${(['fit', 'one_to_one', 'scaled'] as const).map(m => `<button class="seg ${vp.mode === m ? 'on' : ''}" data-viewport="${m}">${m === 'one_to_one' ? '1:1' : m[0].toUpperCase() + m.slice(1)}</button>`).join('')}
+          </div>
+          <div class="seg-row">
+            <span class="seg-label">Mouse</span>
+            <button class="seg ${vp.mouse_mapping === 'absolute' ? 'on' : ''}" data-mouse="absolute">Absolute</button>
+            <button class="seg ${vp.mouse_mapping === 'relative' ? 'on' : ''}" data-mouse="relative">Relative</button>
+            <span class="seg-label" style="margin-left:auto">Display</span>
+            <select class="mini-select" data-action="select-monitor" aria-label="Select display">
+              ${vp.monitors.map(m => `<option value="${m.id}" ${m.id === vp.selected_monitor ? 'selected' : ''}>${esc(m.name)} · ${m.width}×${m.height}${m.scale_factor !== 1 ? ` @${m.scale_factor}x` : ''}</option>`).join('')}
+            </select>
+          </div>
+          <div class="btn-row"><button class="btn sm ghost" data-action="export-config">Export config JSON</button><button class="btn sm ghost" data-action="export-diagnostics">Export diagnostics bundle</button></div>
         </section>` : ''}
         <section class="card card-pad">
           <div class="card-title">${icon('chat')} Session activity <span class="muted">${state.chatOpen || state.transferOpen ? 'Live' : 'Hidden'}</span></div>
@@ -520,7 +605,8 @@ function renderSession(): string {
             <input class="text-input" name="message" maxlength="400" placeholder="Message the host…" autocomplete="off" />
             <button class="btn sm primary" type="submit">Send</button>
           </form>` : ''}
-          ${state.transferOpen ? `<div style="margin-top:14px"><div class="card-title" style="margin-bottom:4px">${icon('files')} Transfer drawer</div>${transfers}</div>` : ''}
+          ${state.transferOpen ? `<div style="margin-top:14px"><div class="card-title" style="margin-bottom:4px">${icon('files')} Transfer drawer <span class="muted">Resumable · chunked</span></div>${transfers}
+          <div class="btn-row"><button class="btn sm ghost" data-action="add-transfer">Add sample transfer</button></div></div>` : ''}
         </section>
       </div>
     </div>`;
@@ -539,6 +625,13 @@ function renderSettings(): string {
             <p class="muted" style="font-size:11.5px;margin-top:6px">Custom servers and self-hosting work out of the box. No account, invite, or official server required.</p>
           </div>
           <div class="notice">Updates are verified by a fresh HawserDesk signing key. Unsigned local builds show a warning; verify release SHA-256 checksums instead of disabling system security.</div>
+          <div class="card card-pad" style="box-shadow:none;padding:13px">
+            <div class="card-title" style="margin-bottom:6px">${icon('files')} Portable / no-UAC mode <span class="muted">${state.portable.portable ? 'On' : 'Off'}</span></div>
+            <div class="soft" style="font-size:12px;overflow-wrap:anywhere">${esc(state.portable.hint)}<br/><span class="muted">Data: ${esc(state.portable.data_dir || 'resolved on launch')}</span></div>
+            <div class="btn-row" style="margin-top:10px"><button class="btn sm" data-action="toggle-portable">${state.portable.portable ? 'Use standard per-user data' : 'Enable portable mode'}</button></div>
+          </div>
+          <div class="notice"><b>Honest UAC boundary:</b> standard user installs run as <code>asInvoker</code>. HawserDesk cannot answer UAC prompts or inject input into elevated/admin windows such as Task Manager or UAC dialogs. If needed, relaunch HawserDesk explicitly as administrator or use a separate opt-in elevated helper; no bypass is attempted.</div>
+          <div class="notice"><b>Clipboard warning:</b> clipboard sync is off by default and must be enabled per session. Password managers and sensitive apps may mark content; review before enabling.</div>
           <div class="card card-pad" style="box-shadow:none;padding:13px">
             <div class="card-title" style="margin-bottom:6px">${icon('shield')} Update channel</div>
             <div class="soft" style="font-size:12px">${esc(state.updateStatus)}</div>
@@ -611,6 +704,38 @@ async function exportConfig(): Promise<void> {
   }
 }
 
+function fallbackDiagnosticsBundle(): string {
+  return JSON.stringify({
+    format: 'hawserdesk-diagnostics-v1',
+    generated_at_unix: Math.floor(Date.now() / 1000),
+    app_version: state.version,
+    server_version: state.diagnostics.serverVersion,
+    os: navigator.platform,
+    server_url: state.serverUrl.split('?')[0].split('#')[0],
+    ice_candidate_type: state.diagnostics.iceCandidateType,
+    rtt_ms: state.diagnostics.rttMs,
+    fps: state.diagnostics.fps,
+    frame_drops: state.diagnostics.frameDrops,
+    input_latency_ms: state.diagnostics.inputLatencyMs,
+    coturn_reachable: state.diagnostics.coturnReachable,
+    relay_in_use: state.diagnostics.relayInUse,
+    candidate_count: state.diagnostics.candidates,
+    logs: [],
+    redaction: 'tokens, authorization headers, URL queries, passwords, secrets and private keys scrubbed',
+  }, null, 2);
+}
+
+async function exportDiagnosticsBundle(): Promise<void> {
+  const bundle = await call('export_diagnostics_bundle', {}, () => fallbackDiagnosticsBundle());
+  try {
+    await navigator.clipboard.writeText(bundle);
+    toast('Sanitized diagnostics bundle copied to clipboard');
+  } catch {
+    console.info(bundle);
+    toast('Diagnostics bundle exported to console');
+  }
+}
+
 async function handleAction(action: string, target: HTMLElement, event: Event): Promise<void> {
   if (action === 'connect-form') {
     event.preventDefault();
@@ -663,7 +788,13 @@ async function handleAction(action: string, target: HTMLElement, event: Event): 
   }
   if (action === 'scan-qr') { toast('Camera QR scan is provided by the native Tauri capture module'); return; }
   if (action === 'cycle-monitor' && state.session) {
-    state.session.monitor = (state.session.monitor % state.session.monitors.length) + 1;
+    const vp = state.viewport;
+    const idx = Math.max(0, vp.monitors.findIndex(m => m.id === vp.selected_monitor));
+    const next = vp.monitors[(idx + 1) % vp.monitors.length];
+    if (next) {
+      state.viewport = await call<ViewportState>('select_monitor', { id: next.id }, () => ({ ...vp, selected_monitor: next.id }));
+      state.session.monitor = next.id;
+    }
     render(); return;
   }
   if (action === 'quick-input') {
@@ -675,11 +806,67 @@ async function handleAction(action: string, target: HTMLElement, event: Event): 
   if (action === 'toggle-transfer') { state.transferOpen = !state.transferOpen; render(); return; }
   if (action === 'disconnect') { await disconnect(); return; }
   if (action === 'export-config') { await exportConfig(); return; }
+  if (action === 'export-diagnostics') { await exportDiagnosticsBundle(); return; }
+  if (action === 'toggle-lan') {
+    state.lanEnabled = !state.lanEnabled;
+    await call('set_lan_discovery', { enabled: state.lanEnabled }, () => state.lanEnabled);
+    if (!state.lanEnabled) state.lanPeers = [];
+    toast(state.lanEnabled ? 'LAN discovery enabled' : 'LAN discovery disabled');
+    render();
+    return;
+  }
+  if (action === 'scan-lan') {
+    const peers = await call<LanPeer[]>('discover_lan', { timeoutMs: 900 }, () => []);
+    state.lanPeers = peers;
+    toast(peers.length ? `Found ${peers.length} LAN host${peers.length === 1 ? '' : 's'}` : 'No LAN hosts found');
+    render();
+    return;
+  }
+  if (action === 'toggle-recording') {
+    const next = !state.recording.enabled;
+    if (next && !window.confirm('Enable opt-in local recording for this session? Recording is watermarked and shows a consent indicator. It is off by default.')) return;
+    const result = await call<RecordingState>('set_recording', { enabled: next, consented: next }, () => ({
+      ...state.recording,
+      enabled: next,
+      consented: next,
+      consent_indicator: next ? 'REC · LOCAL · WATERMARKED · CONSENTED' : 'Local recording is off',
+      output_path: next ? 'recordings/session.hdrec' : null,
+    }));
+    state.recording = result;
+    toast(next ? 'Local watermarked recording started' : 'Local recording stopped');
+    render();
+    return;
+  }
+  if (action === 'add-transfer') {
+    const created = await call<{ id: string; name: string; total_bytes: number; paused: boolean; bandwidth_cap_bps: number }>('create_demo_transfer', { name: 'resume-demo.bin', sizeBytes: 512 * 1024 }, () => ({
+      id: `local-${Date.now()}`, name: 'resume-demo.bin', total_bytes: 512 * 1024, paused: false, bandwidth_cap_bps: 1024 * 1024,
+    }));
+    state.transfers.push({
+      id: created.id, name: created.name, size: `${Math.max(1, Math.round(created.total_bytes / 1024))} KB`,
+      progress: 35, direction: 'up', paused: created.paused, bandwidthKbps: Math.round(created.bandwidth_cap_bps / 1024),
+    });
+    toast('Resumable sample transfer added');
+    render();
+    return;
+  }
+  if (action === 'toggle-portable') {
+    const next = !state.portable.portable;
+    const status = await call<PortableStatus>('set_portable_mode', { enabled: next }, () => ({
+      ...state.portable,
+      portable: next,
+      hint: next ? 'Portable mode enabled for next launch (--portable)' : 'Standard per-user config',
+      data_dir: next ? state.portable.data_dir || '%LocalAppData%\HawserDesk' : state.portable.data_dir,
+    }));
+    state.portable = status;
+    toast(next ? 'Portable mode enabled' : 'Portable mode disabled');
+    render();
+    return;
+  }
   if (action === 'check-updates') { await checkUpdates(); return; }
 }
 
 document.addEventListener('click', async event => {
-  const el = (event.target as HTMLElement | null)?.closest<HTMLElement>('[data-nav],[data-action],[data-toggle-permission],[data-recent],[data-palette]');
+  const el = (event.target as HTMLElement | null)?.closest<HTMLElement>('[data-nav],[data-action],[data-toggle-permission],[data-recent],[data-palette],[data-viewport],[data-mouse],[data-transfer-pause]');
   if (!el) return;
   if (el.dataset.nav) {
     const mode = el.dataset.nav as Mode;
@@ -698,6 +885,30 @@ document.addEventListener('click', async event => {
     if (peer) toast(`Enter the pairing code shown on ${peer.name}`);
     return;
   }
+  if (el.dataset.viewport) {
+    const mode = el.dataset.viewport as 'fit' | 'one_to_one' | 'scaled';
+    state.viewport = await call<ViewportState>('set_viewport_mode', { mode }, () => ({ ...state.viewport, mode }));
+    render();
+    return;
+  }
+  if (el.dataset.mouse) {
+    const mapping = el.dataset.mouse as 'absolute' | 'relative';
+    state.viewport = await call<ViewportState>('set_mouse_mapping', { mapping }, () => ({ ...state.viewport, mouse_mapping: mapping }));
+    render();
+    return;
+  }
+  if (el.dataset.transferPause) {
+    const id = el.dataset.transferPause;
+    const item = state.transfers.find(t => t.id === id);
+    if (!item) return;
+    const nextPaused = !item.paused;
+    await call(nextPaused ? 'pause_transfer' : 'resume_transfer', { id }, () => ({}));
+    item.paused = nextPaused;
+    if (!nextPaused) item.progress = Math.min(100, item.progress + 5);
+    toast(nextPaused ? 'Transfer paused (resumable state saved)' : 'Transfer resumed from last verified chunk');
+    render();
+    return;
+  }
   if (el.dataset.palette) {
     const cmd = el.dataset.palette;
     state.paletteOpen = false;
@@ -711,6 +922,29 @@ document.addEventListener('click', async event => {
   }
   if (el.dataset.action) {
     await handleAction(el.dataset.action, el, event);
+  }
+});
+
+document.addEventListener('change', async event => {
+  const target = event.target as HTMLElement | null;
+  if (!target) return;
+  if (target.matches('select[data-action="select-monitor"]')) {
+    const id = Number((target as HTMLSelectElement).value);
+    state.viewport = await call<ViewportState>('select_monitor', { id }, () => ({ ...state.viewport, selected_monitor: id }));
+    if (state.session) state.session.monitor = id;
+    render();
+    return;
+  }
+  if (target.matches('select[data-transfer-cap]')) {
+    const id = target.getAttribute('data-transfer-cap') || '';
+    const kbps = Number((target as HTMLSelectElement).value);
+    const item = state.transfers.find(t => t.id === id);
+    if (item) {
+      item.bandwidthKbps = kbps;
+      await call('set_transfer_bandwidth', { id, bytesPerSecond: kbps * 1024 }, () => ({}));
+      toast(`Bandwidth cap set to ${kbps >= 1024 ? `${kbps / 1024} MB/s` : `${kbps} KB/s`}`);
+      render();
+    }
   }
 });
 
@@ -728,7 +962,7 @@ document.addEventListener('keydown', event => {
     render();
   } else if (event.key === 'Escape') {
     state.paletteOpen = false; state.settingsOpen = false; render();
-  } else if (event.ctrlKey && event.altKey && event.shiftKey && event.key.toLowerCase() === 'q') {
+  } else if (event.ctrlKey && event.altKey && event.shiftKey && event.key.toLowerCase() === 'k') {
     event.preventDefault();
     if (state.mode === 'session') void disconnect();
   }
@@ -743,12 +977,20 @@ async function boot(): Promise<void> {
     recent_peers: state.recent,
     permissions: state.permissions,
     version: state.version,
+    portable: state.portable,
+    lan_discovery_enabled: state.lanEnabled,
+    viewport: state.viewport,
+    recording: state.recording,
   }));
   state.serverUrl = localStorage.getItem('hawserdesk.server') || bootData.server_url || DEFAULT_SERVER;
   state.peerId = bootData.peer_id;
   state.version = bootData.version || state.version;
   state.permissions = bootData.permissions || state.permissions;
   if (bootData.recent_peers?.length) state.recent = bootData.recent_peers;
+  if (bootData.portable) state.portable = bootData.portable;
+  state.lanEnabled = Boolean(bootData.lan_discovery_enabled);
+  if (bootData.viewport) state.viewport = bootData.viewport;
+  if (bootData.recording) state.recording = bootData.recording;
   if (isTauri()) {
     try {
       await listen('session-event', ev => {

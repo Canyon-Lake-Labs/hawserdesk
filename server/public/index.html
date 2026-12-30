@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="color-scheme" content="dark">
-<title>HawserDesk Server</title>
+<title>HawserDesk Server · v{{VERSION}}</title>
 <link rel="stylesheet" href="/style.css">
 </head>
 <body>
@@ -22,7 +22,16 @@
     </ul></section>
     <section><h2>Client setup</h2><p>Open HawserDesk → Settings → Server URL and enter this origin. Custom servers work out of the box.</p></section>
   </div>
-  <footer>HawserDesk · Canyon Lake Labs Reciprocal Network License <code>CLL-RCP-NET-A3C-1.0</code></footer>
+  <section class="rcp">
+    <h2>RCP-NET source offer ({{LICENSE_ID}})</h2>
+    <p>This self-hosted server is running HawserDesk v{{VERSION}}. Under the Canyon Lake Labs Reciprocal Network License, network operators must offer Corresponding Source to Remote Users.</p>
+    <ul>
+      <li>Source repository: <a href="{{SOURCE_REPO_URL}}">{{SOURCE_REPO_URL}}</a></li>
+      <li>Source tarball: <a href="{{SOURCE_TARBALL_URL}}">{{SOURCE_TARBALL_URL}}</a></li>
+      <li>License text: <a href="{{LICENSE_URL}}">{{LICENSE_URL}}</a></li>
+    </ul>
+  </section>
+  <footer>HawserDesk · <a href="{{LICENSE_URL}}">{{LICENSE_ID}}</a> · configured via <code>SOURCE_REPO_URL</code> / <code>SOURCE_TARBALL_URL</code></footer>
 </main>
 </body>
 </html>

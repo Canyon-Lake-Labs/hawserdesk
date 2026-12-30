@@ -15,7 +15,8 @@ HawserDesk is licensed under the **Canyon Lake Labs Reciprocal Network License (
 - **Shared protocol (`packages/protocol`, `crates/hawserdesk-core`)** — matching Rust + JS CPace-style PAKE over Ristretto255 with deterministic cross-language test vectors, unambiguous 8-character pairing codes, 9-digit peer IDs, and JSON signaling envelopes.
 - **Signaling/rendezvous server (`server/`)** — single-process Node.js 22+ service using `node:sqlite` by default, with the persistence layer isolated so Postgres can be added later. Provides `/ws` rendezvous, optional TURN-over-WebSocket `/relay` forwarding opaque bytes to `coturn`, `/healthz`, `/api/config`, and a minimal status page. No accounts, invite walls, telemetry, or official-server lockout.
 - **Transport** — short code is never sent to the server. Both peers derive a CPace generator from the code + session ID, exchange public shares via opaque signaling, derive a shared secret, and verify HMAC confirmation tags. WebRTC DTLS-SRTP + data channels then carry screen video, optional audio, input, clipboard, chat, and file transfers. Optional TURN relay only sees ciphertext.
-- **Consent & transparency** — explicit host Allow/Deny prompt, least-privilege permission toggles (view, input, clipboard, files, audio), always-on yellow capture border, always-visible session bar, and global emergency disconnect shortcut (`Ctrl+Alt+Shift+Q`). v1 has no hidden background/unattended agent mode.
+- **Consent & transparency** — explicit host Allow/Deny prompt, least-privilege permission toggles (view, input, clipboard, files, audio; clipboard is off by default), always-on yellow capture border, always-visible session bar, and global emergency disconnect shortcut (`Ctrl+Alt+Shift+K`). v1 has no hidden background/unattended agent mode.
+- **Second-wave practical features** — optional LAN/mDNS discovery (`_hawserdesk._tcp.local.`), chunked resumable transfers with per-chunk SHA-256 + pause/resume + bandwidth caps, multi-monitor/mouse-mapping ergonomics, opt-in watermarked local recording, sanitized diagnostics bundle export, headless `hawserdesk-cli`, portable `--portable` mode, and RCP-NET source-offer metadata on `/api/config` and the server status page.
 
 Full details: [docs/architecture-threat-model.md](docs/architecture-threat-model.md).
 
@@ -48,6 +49,14 @@ hawserdesk/
 
 Requirements: Node.js 22+, Rust stable (`rustc`/`cargo`), and the Tauri 2 system prerequisites for your OS (on Windows: WebView2 + Visual Studio Build Tools + WiX/NSIS via Tauri CLI; on Linux: `webkit2gtk-4.1`, `libgtk-3-dev`, `librsvg2-dev`, `patchelf`, etc.).
 
+Zero-guesswork Linux bootstrap:
+
+```bash
+scripts/bootstrap-linux.sh --check    # dry run: detect apt/dnf/pacman and print commands
+scripts/bootstrap-linux.sh --ci       # non-interactive install for CI/containers
+make bootstrap                        # interactive local install
+```
+
 ```bash
 npm install
 npm test                       # JS protocol parity + server tests + Rust core tests
@@ -75,6 +84,17 @@ node --env-file=.env server/server.js
 
 Then point HawserDesk → **Settings → Rendezvous server URL** at your origin (or pass `VITE_DEFAULT_SERVER` when building the frontend). WebSockets `/ws` and `/relay` must be proxied; examples are in `deploy/Caddyfile` and `deploy/nginx.conf`.
 
+### RCP-NET compliance helper
+
+Set `SOURCE_REPO_URL` and `SOURCE_TARBALL_URL` in `.env` so your self-hosted instance surfaces your Corresponding Source offer on `/api/config`, the status page `/`, and `/healthz` consumers:
+
+```bash
+SOURCE_REPO_URL=https://example.com/your-hawserdesk-fork
+SOURCE_TARBALL_URL=https://example.com/your-hawserdesk-fork-0.1.0.tar.gz
+```
+
+`GET /api/config` returns `license`, `license_url`, `source_repo_url`, `source_tarball_url`, and a structured `source_offer` object. See `docs/architecture-threat-model.md` and [LICENSE](LICENSE) (`CLL-RCP-NET-A3C-1.0`).
+
 Docker + coturn:
 
 ```bash
@@ -85,38 +105,66 @@ docker compose --env-file .env -f deploy/docker-compose.yml --profile relay up -
 
 For TLS, set `HAWSERDESK_HTTPS=1` behind your reverse proxy and restrict `/relay` to the same origin.
 
-## Windows packaging (MSI + NSIS EXE) and Linux targets
+## Windows packaging (MSI + NSIS EXE + portable), embedded WebView2, no-UAC
 
-`apps/desktop/src-tauri/tauri.conf.json` bundles all of:
+`apps/desktop/src-tauri/tauri.conf.json` bundles:
 
-- Windows: `msi` (WiX) and `nsis` `.exe` setup with HawserDesk-branded artifact names.
-- Linux: `appimage` and `deb`.
+- Windows: `msi` (WiX) + `nsis` per-user `.exe` setup with HawserDesk-branded artifact names.
+- Linux: `appimage` + `deb`.
+- Default WebView2 mode: `embedBootstrapper` (slim installer, silently bootstraps missing WebView2).
+- Offline/air-gapped profile: `tauri.offline.conf.json` switches to `offlineInstaller` (embeds full WebView2 installer).
 
-Build on Windows (Developer Command Prompt / PowerShell):
+Build on Windows (PowerShell):
 
 ```powershell
 npm install
+pwsh -File scripts/build-windows.ps1                 # MSI + NSIS currentUser (no UAC)
+pwsh -File scripts/build-windows.ps1 -Offline        # offline WebView2 profile
+pwsh -File scripts/package-portable.ps1              # HawserDesk-<ver>-win64-portable.zip
+# Or:
 npm run tauri:build
-# Artifacts:
-# apps\desktop\src-tauri\target\release\bundle\msi\HawserDesk_0.1.0_x64_en-US.msi
-# apps\desktop\src-tauri\target\release\bundle\nsis\HawserDesk_0.1.0_x64-setup.exe
-# Also produces signed updater artifacts (.sig) when signing keys are configured.
 ```
+
+Per-user/no-UAC details:
+
+- NSIS uses `installMode: "currentUser"` and `windows/nsis-hooks.nsh`, installing under `%LocalAppData%\Programs\HawserDesk` with no admin prompt for install or updater.
+- MSI per-user variant is prepared by `windows/per-user.wxs` + `tauri.per-user.conf.json` (use `ALLUSERS=2 MSIINSTALLPERUSER=1` when invoking the MSI; see `docs/windows-packaging.md`).
+- Portable ZIP runs `hawserdesk.exe --portable`: config/peers live beside the binary when writable, otherwise `%LocalAppData%\HawserDesk`.
+- Manifest/Dpi: `windows/hawserdesk.manifest` sets `asInvoker` (no UAC) and `PerMonitorV2` DPI awareness; `build.rs` embeds it on Windows via `winresource`.
+
+**Honest UAC boundary:** standard-user builds cannot answer UAC prompts or inject input into elevated/admin windows (Task Manager, UAC dialogs). If a helper needs that, explicitly relaunch HawserDesk elevated or use a separate opt-in elevated helper/service — never an exploit or bypass. See `docs/windows-packaging.md`.
 
 Linux:
 
 ```bash
 npm install
-npm run tauri:build
+npm run tauri:build -- --bundles appimage,deb
 # Artifacts under apps/desktop/src-tauri/target/release/bundle/{appimage,deb}/
 ```
 
-Generate release checksums:
+Generate release checksums + optional detached signatures:
 
 ```bash
 bash scripts/checksums.sh apps/desktop/src-tauri/target/release/bundle
-# -> SHA256SUMS.txt
+# -> SHA256SUMS.txt (includes .msi, .exe, .AppImage, .deb, .zip)
+# Optional: HAWSERDESK_DETACHED_SIGN_KEY=... or MINISIGN_SECRET_KEY=... or TAURI_SIGNING_PRIVATE_KEY=...
 ```
+
+CI/Forgejo: `.github/workflows/build.yml` and `.forgejo/workflows/build.yml` matrix Linux tests+bundles and Windows MSI/NSIS/offline/portable builds.
+
+## Headless CLI
+
+```bash
+cargo run --manifest-path crates/hawserdesk-cli/Cargo.toml -- verify-code "ABCD-EFGH"
+cargo run --manifest-path crates/hawserdesk-cli/Cargo.toml -- signaling-check --server http://127.0.0.1:21114
+cargo run --manifest-path crates/hawserdesk-cli/Cargo.toml -- config-check --server http://127.0.0.1:21114
+cargo run --manifest-path crates/hawserdesk-cli/Cargo.toml -- relay-check --server http://127.0.0.1:21114 --ticket <ticket>
+cargo run --manifest-path crates/hawserdesk-cli/Cargo.toml -- diagnostics --server http://127.0.0.1:21114
+```
+
+## Verification checklist
+
+See [docs/verification-checklist.md](docs/verification-checklist.md) for Linux bootstrap, Windows offline/no-UAC install, 150%+ DPI, and `Ctrl+Alt+Shift+K` checks.
 
 ### Signed updates (fresh HawserDesk keypair)
 

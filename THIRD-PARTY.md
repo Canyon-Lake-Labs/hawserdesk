@@ -9,6 +9,8 @@ HawserDesk is licensed under the Canyon Lake Labs Reciprocal License, network tr
 | `@noble/curves`, `@noble/hashes` | Shared JS CPace protocol package and tests | MIT |
 | Vite + TypeScript | Desktop UI development/build | MIT / Apache-2.0 |
 | `ws` | Node.js signaling server WebSockets | MIT |
+| `mdns-sd` | Optional LAN/mDNS peer discovery | MIT / Apache-2.0 |
+| `winresource` | Windows manifest/resource embedding | MIT |
 | `qrcode` | Host pairing QR rendering | MIT |
 | coturn | Optional TURN relay (separate program) | BSD-3-Clause |
 | Inter | UI typography (bundled via system fallback or local asset) | OFL-1.1 |

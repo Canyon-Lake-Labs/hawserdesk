@@ -3,14 +3,14 @@
   "version": "0.1.0",
   "private": true,
   "license": "LicenseRef-CLL-RCP-NET-A3C-1.0",
-  "description": "HawserDesk — consent-first, end-to-end encrypted remote help",
+  "description": "HawserDesk \u2014 consent-first, end-to-end encrypted remote help",
   "workspaces": [
     "apps/desktop",
     "server",
     "packages/protocol"
   ],
   "scripts": {
-    "test": "npm run test:protocol && npm run test:server && npm run test:rust",
+    "test": "npm run test:protocol && npm run test:server && npm run test:rust && npm run test:cli",
     "test:protocol": "npm --workspace @hawserdesk/protocol test",
     "test:server": "npm --workspace @hawserdesk/server test",
     "test:rust": "cargo test --manifest-path crates/hawserdesk-core/Cargo.toml",
@@ -18,6 +18,7 @@
     "dev:web": "npm --workspace @hawserdesk/desktop run dev",
     "dev:server": "node --env-file=.env server/server.js",
     "tauri:dev": "npm --workspace @hawserdesk/desktop run tauri -- dev",
-    "tauri:build": "npm --workspace @hawserdesk/desktop run tauri -- build"
+    "tauri:build": "npm --workspace @hawserdesk/desktop run tauri -- build",
+    "test:cli": "cargo test --manifest-path crates/hawserdesk-cli/Cargo.toml"
   }
 }

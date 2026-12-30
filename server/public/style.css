@@ -13,5 +13,10 @@ h2{font-size:15px;margin:0 0 8px}
 ul{margin:0;padding-left:18px;color:var(--soft)}
 code{color:#dce7ff;font-size:13px}
 p{color:var(--soft);margin:0}
+.rcp{margin-top:16px}
+.rcp h2{color:var(--gold)}
+.rcp p{margin-bottom:8px}
+.rcp ul{overflow-wrap:anywhere}
+.rcp a,footer a{color:var(--link)}
 footer{margin-top:28px;color:#6d7787;font-size:12.5px}
 footer code{color:#8792a4}

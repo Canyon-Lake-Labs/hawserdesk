@@ -31,6 +31,11 @@ const TURN_KEY = E.HAWSERDESK_TURN_KEY || '';
 const TURN_REALM = E.HAWSERDESK_TURN_REALM || 'hawserdesk';
 const TURN_TTL = Math.max(60, +(E.HAWSERDESK_TURN_TTL || 3600));
 const DAY = 86400;
+// RCP-NET source-offer metadata for self-hosters (Corresponding Source offer).
+const SOURCE_REPO_URL = (E.SOURCE_REPO_URL || 'https://github.com/Canyon-Lake-Labs/hawserdesk').replace(/\/+$/, '');
+const SOURCE_TARBALL_URL = (E.SOURCE_TARBALL_URL || `${SOURCE_REPO_URL}/archive/refs/heads/main.tar.gz`).trim();
+const LICENSE_URL = (E.HAWSERDESK_LICENSE_URL || 'https://licenses.canyonlakelabs.com/text/LICENSE-CLL-RCP-NET-A3C-1.0.txt').trim();
+const LICENSE_ID = 'CLL-RCP-NET-A3C-1.0';
 
 if (TURN && !TURN_KEY) throw new Error('HAWSERDESK_TURN_KEY is required when HAWSERDESK_TURN is set');
 
@@ -376,15 +381,36 @@ const server = http.createServer({ requestTimeout: 15000, headersTimeout: 8000 }
         name: 'HawserDesk', version: VERSION, protocol: PROTOCOL,
         websocket: '/ws', relay: TURN ? '/relay' : null, turnEnabled: Boolean(TURN),
         stun: ['stun:stun.cloudflare.com:3478'],
+        license: LICENSE_ID,
+        license_url: LICENSE_URL,
+        source_repo_url: SOURCE_REPO_URL,
+        source_tarball_url: SOURCE_TARBALL_URL,
+        source_offer: {
+          license: LICENSE_ID,
+          licenseUrl: LICENSE_URL,
+          repositoryUrl: SOURCE_REPO_URL,
+          tarballUrl: SOURCE_TARBALL_URL,
+          notice: 'Network operators must offer Corresponding Source to Remote Users under CLL-RCP-NET-A3C-1.0. Point SOURCE_REPO_URL and SOURCE_TARBALL_URL at your fork/source bundle.',
+        },
       });
     }
-    const file = p === '/' ? PUBLIC.get('/index.html') : PUBLIC.get(p);
+    const isIndex = p === '/';
+    const file = isIndex ? PUBLIC.get('/index.html') : PUBLIC.get(p);
     if (!file) { res.writeHead(404, HEAD); return res.end('Not found'); }
+    let body = file.body;
+    if (isIndex) {
+      body = Buffer.from(file.body.toString('utf8')
+        .replaceAll('{{VERSION}}', VERSION)
+        .replaceAll('{{SOURCE_REPO_URL}}', SOURCE_REPO_URL)
+        .replaceAll('{{SOURCE_TARBALL_URL}}', SOURCE_TARBALL_URL)
+        .replaceAll('{{LICENSE_URL}}', LICENSE_URL)
+        .replaceAll('{{LICENSE_ID}}', LICENSE_ID));
+    }
     res.writeHead(200, {
-      ...HEAD, 'Content-Type': file.type, 'Content-Length': file.body.length,
+      ...HEAD, 'Content-Type': file.type, 'Content-Length': body.length,
       'Cache-Control': 'no-cache',
     });
-    return res.end(req.method === 'HEAD' ? '' : file.body);
+    return res.end(req.method === 'HEAD' ? '' : body);
   } catch (err) {
     console.error(err);
     if (!res.headersSent) res.writeHead(500, HEAD);

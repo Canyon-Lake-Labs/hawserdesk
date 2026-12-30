@@ -1,0 +1,128 @@
+name: build
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  linux:
+    name: Linux tests + AppImage/deb
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Bootstrap Tauri 2 Linux prerequisites
+        run: bash scripts/bootstrap-linux.sh --ci
+      - name: Protocol, server, Rust core, and CLI tests
+        run: |
+          npm run test:protocol
+          npm run test:server
+          npm run test:rust
+          npm run test:cli
+      - name: Build frontend
+        run: npm run build:web
+      - name: Build Tauri AppImage + deb
+        run: npm run tauri:build -- --bundles appimage,deb
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+      - name: Checksums (+ optional detached signatures)
+        run: bash scripts/checksums.sh apps/desktop/src-tauri/target/release/bundle
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          HAWSERDESK_DETACHED_SIGN_KEY: ${{ secrets.HAWSERDESK_DETACHED_SIGN_KEY }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: hawserdesk-linux
+          path: |
+            apps/desktop/src-tauri/target/release/bundle/appimage/**
+            apps/desktop/src-tauri/target/release/bundle/deb/**
+            apps/desktop/src-tauri/target/release/bundle/SHA256SUMS.txt*
+          retention-days: 14
+
+  windows-standard:
+    name: Windows tests + MSI/NSIS/portable
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: dtolnay/rust-toolchain@stable
+      - run: npm ci
+      - name: Tests
+        run: |
+          npm run test:protocol
+          npm run test:server
+          npm run test:rust
+          npm run test:cli
+      - name: Build MSI + NSIS EXE (per-user currentUser, embedded WebView2 bootstrapper)
+        shell: pwsh
+        run: pwsh -NoProfile -File scripts/build-windows.ps1 -SkipTests
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+      - name: Build portable -win64-portable.zip
+        shell: pwsh
+        run: pwsh -NoProfile -File scripts/package-portable.ps1
+      - name: Checksums (+ optional detached signatures)
+        shell: bash
+        run: bash scripts/checksums.sh apps/desktop/src-tauri/target/release/bundle
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          HAWSERDESK_DETACHED_SIGN_KEY: ${{ secrets.HAWSERDESK_DETACHED_SIGN_KEY }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: hawserdesk-windows
+          path: |
+            apps/desktop/src-tauri/target/release/bundle/msi/**
+            apps/desktop/src-tauri/target/release/bundle/nsis/**
+            apps/desktop/src-tauri/target/release/bundle/portable/**
+            apps/desktop/src-tauri/target/release/bundle/SHA256SUMS.txt*
+          retention-days: 14
+
+  windows-offline-webview2:
+    name: Windows offline WebView2 installer
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: dtolnay/rust-toolchain@stable
+      - run: npm ci
+      - name: Build MSI + NSIS with embeddable offline WebView2 installer
+        shell: pwsh
+        run: pwsh -NoProfile -File scripts/build-windows.ps1 -Offline -SkipTests
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+      - name: Checksums
+        shell: bash
+        run: bash scripts/checksums.sh apps/desktop/src-tauri/target/release/bundle
+      - uses: actions/upload-artifact@v4
+        with:
+          name: hawserdesk-windows-offline-webview2
+          path: |
+            apps/desktop/src-tauri/target/release/bundle/msi/**
+            apps/desktop/src-tauri/target/release/bundle/nsis/**
+            apps/desktop/src-tauri/target/release/bundle/SHA256SUMS.txt*
+          retention-days: 14

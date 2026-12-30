@@ -28,6 +28,22 @@ pub fn run() {
             commands::export_config,
             commands::check_for_updates,
             commands::answer_consent,
+            commands::export_diagnostics_bundle,
+            commands::get_portable_status,
+            commands::set_portable_mode,
+            commands::set_lan_discovery,
+            commands::discover_lan,
+            commands::select_monitor,
+            commands::set_viewport_mode,
+            commands::set_mouse_mapping,
+            commands::list_monitors,
+            commands::set_recording,
+            commands::get_recording_state,
+            commands::create_demo_transfer,
+            commands::list_transfers,
+            commands::pause_transfer,
+            commands::resume_transfer,
+            commands::set_transfer_bandwidth,
         ])
         .run(tauri::generate_context!())
         .expect("error while running HawserDesk");

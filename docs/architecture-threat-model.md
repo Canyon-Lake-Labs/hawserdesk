@@ -75,3 +75,14 @@ The fundamental trust boundary is the two desktop endpoints. The signaling serve
 3. No hidden background mode; closing the session UI ends capture/input.
 4. No hardcoded production secrets, account walls, telemetry, or forced official-server lock-in.
 5. Release artifacts include SHA-256 checksums; updater signatures use a HawserDesk-only keypair.
+
+## Second-wave features & boundaries
+
+- **LAN/mDNS discovery** (`crates/hawserdesk-core/src/lan.rs`) is opt-in and advertises only peer ID, display name, host, port, and protocol version on `_hawserdesk._tcp.local.`. Pairing codes remain required and are never broadcast. Users on untrusted LANs should keep it disabled.
+- **Resumable transfers** (`transfer.rs`) hash every chunk with SHA-256; receivers reject mismatched chunks, pause/resume persists acknowledged chunk indexes, and bandwidth caps are configurable.
+- **Clipboard & drag-drop** are explicit per-session permissions; clipboard sync is off by default and sensitive-manager content may be withheld.
+- **Viewport/mouse mapping** supports per-display selection, fit/1:1/scaled modes, and absolute vs relative mouse mapping for games/sandboxed windows.
+- **Local recording** is off by default, requires explicit consent, is watermarked, and displays a visible consent indicator. Storage path stays in per-user/portable data, never in the repo.
+- **Diagnostics bundle** exports only sanitized fields (ICE candidate type, RTT, FPS, frame drops, coturn reachability, app/server versions) and scrubs tokens, auth headers, URL queries, passwords, secrets, and private keys.
+- **RCP-NET compliance helper** surfaces `SOURCE_REPO_URL` / `SOURCE_TARBALL_URL` / license URL on `/api/config` and the status page so network operators can satisfy Corresponding Source obligations.
+- **UAC boundary**: the Windows manifest is `asInvoker`; standard-user builds cannot answer UAC prompts or inject input into elevated/admin windows. Elevated control requires an explicit opt-in elevated launch/helper, never a bypass.
