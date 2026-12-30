@@ -105,19 +105,19 @@ APT_PKGS=(
   build-essential curl wget file ca-certificates pkg-config
   libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev
   librsvg2-dev libxdo-dev libssl-dev patchelf
-  desktop-file-utils
+  desktop-file-utils rpm
 )
 DNF_PKGS=(
   gcc gcc-c++ make curl wget file ca-certificates pkgconf-pkg-config
   webkit2gtk4.1-devel gtk3-devel libappindicator-gtk3-devel
   librsvg2-devel libxdo-devel openssl-devel patchelf
-  desktop-file-utils fuse-libs
+  desktop-file-utils fuse-libs rpm-build
 )
 PACMAN_PKGS=(
   base-devel curl wget file ca-certificates pkgconf
   webkit2gtk-4.1 gtk3 libappindicator-gtk3
   librsvg libxdo openssl patchelf
-  desktop-file-utils fuse2
+  desktop-file-utils fuse2 rpm-tools
 )
 if [ "$WITH_XVFB" -eq 1 ]; then
   APT_PKGS+=(xvfb); DNF_PKGS+=(xorg-x11-server-Xvfb); PACMAN_PKGS+=(xvfb)

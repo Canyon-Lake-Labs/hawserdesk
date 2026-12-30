@@ -28,15 +28,18 @@ await new Promise((resolve, reject) => {
 });
 test.after(() => { srv.kill('SIGTERM'); });
 
-const request = (p, method = 'GET', headers = {}) => new Promise((resolve, reject) => {
+const request = (p, method = 'GET', headers = {}, payload = undefined) => new Promise((resolve, reject) => {
   const req = http.request({ host: '127.0.0.1', port: PORT, path: p, method, headers: { Host: '127.0.0.1', ...headers } }, res => {
-    let body = '';
-    res.on('data', x => body += x).on('end', () => {
+    const chunks = [];
+    res.on('data', x => chunks.push(x)).on('end', () => {
+      const raw = Buffer.concat(chunks);
+      const body = raw.toString('utf8');
       let json; try { json = JSON.parse(body); } catch {}
       resolve({ status: res.statusCode, headers: res.headers, body, json });
     });
   });
-  req.on('error', reject); req.end();
+  req.on('error', reject);
+  if (payload !== undefined) req.end(payload); else req.end();
 });
 
 class Client {
@@ -133,6 +136,38 @@ test('rendezvous, accept, opaque signal relay, ICE ticket, and bye', async () =>
 
   host.close();
   helper.close();
+});
+
+
+test('account auth, profile pictures up to 8 MB, and avatar serving', async () => {
+  const reg = await request('/api/auth/register', 'POST', { 'Content-Type': 'application/json' }, JSON.stringify({ name: 'Friend', email: 'friend@example.com', password: 'a good password 1' }));
+  assert.equal(reg.status, 201);
+  assert.match(reg.json.token, /^hd_/);
+  assert.match(reg.json.user.peer_id, /^[1-9]\d{8}$/);
+  const dup = await request('/api/auth/register', 'POST', { 'Content-Type': 'application/json' }, JSON.stringify({ name: 'Friend 2', email: 'friend@example.com', password: 'a good password 1' }));
+  assert.equal(dup.status, 409);
+  const wrong = await request('/api/auth/login', 'POST', { 'Content-Type': 'application/json' }, JSON.stringify({ email: 'friend@example.com', password: 'wrong password' }));
+  assert.equal(wrong.status, 403);
+  const login = await request('/api/auth/login', 'POST', { 'Content-Type': 'application/json' }, JSON.stringify({ email: 'friend@example.com', password: 'a good password 1' }));
+  assert.equal(login.status, 200);
+  const token = login.json.token;
+  const me = await request('/api/auth/me', 'GET', { Authorization: 'Bearer ' + token });
+  assert.equal(me.status, 200);
+  assert.equal(me.json.user.email, 'friend@example.com');
+
+  // Valid 1x1 PNG payload (magic + minimal body is enough for starter validation).
+  const png = Buffer.concat([Buffer.from([0x89,0x50,0x4e,0x47,0x0d,0x0a,0x1a,0x0a]), Buffer.from('profile-picture')]);
+  const up = await request('/api/auth/avatar', 'POST', { Authorization: 'Bearer ' + token, 'Content-Type': 'image/png' }, png);
+  assert.equal(up.status, 200);
+  assert.match(up.json.user.avatar_url, /^\/avatars\/\d+\.png$/);
+  const av = await request(up.json.user.avatar_url);
+  assert.equal(av.status, 200);
+  assert.equal(av.headers['content-type'], 'image/png');
+
+  const bad = await request('/api/auth/avatar', 'POST', { Authorization: 'Bearer ' + token, 'Content-Type': 'text/plain' }, Buffer.from('not an image'));
+  assert.equal(bad.status, 415);
+  const tooBig = await request('/api/auth/avatar', 'POST', { Authorization: 'Bearer ' + token, 'Content-Type': 'image/png' }, Buffer.concat([png, Buffer.alloc(8 * 1024 * 1024)]));
+  assert.equal(tooBig.status, 413);
 });
 
 test('online errors and host rejection', async () => {

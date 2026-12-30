@@ -16,6 +16,7 @@ interface Permissions {
   audio: boolean;
 }
 interface RecentPeer { id: string; name: string; last: string; }
+interface Account { id: number; peer_id: string; name: string; email: string; avatar_url: string | null; created_at: number; }
 interface Diagnostics {
   icePath: 'connecting' | 'direct' | 'relay';
   iceCandidateType: string;
@@ -80,13 +81,20 @@ interface AppState {
   lanPeers: LanPeer[];
   viewport: ViewportState;
   recording: RecordingState;
+  token: string | null;
+  account: Account | null;
+  authOpen: boolean;
+  authMode: 'login' | 'register';
+  authError: string;
+  authBusy: boolean;
+  avatarVersion: number;
 }
 
 const CODE_ALPHABET = '23456789ABCDEFGHJKMNPQRSTUVWXYZ';
-const DEFAULT_SERVER = 'http://127.0.0.1:21114';
+const DEFAULT_SERVER = 'https://hawserdesk-api.canyonlakelabs.com';
 
 const defaultPermissions = (): Permissions => ({
-  view: true, input: false, clipboard: true, files: true, audio: false,
+  view: true, input: false, clipboard: false, files: true, audio: false,
 });
 
 const state: AppState = {
@@ -139,6 +147,13 @@ const state: AppState = {
     consent_indicator: 'Local recording is off',
     output_path: null,
   },
+  token: localStorage.getItem('hawserdesk.token'),
+  account: null,
+  authOpen: false,
+  authMode: 'login',
+  authError: '',
+  authBusy: false,
+  avatarVersion: 0,
 };
 
 let diagTimer: number | null = null;
@@ -170,6 +185,7 @@ const esc = (s: string): string => String(s ?? '').replace(/[&<>"']/g, c => ({
 const isTauri = (): boolean => '__TAURI_INTERNALS__' in window;
 
 async function call<T>(cmd: string, args: Record<string, unknown>, fallback: () => T | Promise<T>): Promise<T> {
+  if (state.token) await refreshAccount();
   if (isTauri()) {
     try { return await invoke<T>(cmd, args); } catch (err) { console.warn(`[tauri:${cmd}]`, err); }
   }
@@ -235,7 +251,7 @@ async function refreshQr(): Promise<void> {
 }
 
 async function createHost(): Promise<void> {
-  const created = await call('create_host_session', { permissions: state.permissions }, () => {
+  const created = await call('create_host_session', { permissions: state.permissions, id: state.account?.peer_id }, () => {
     const id = generatePeerId();
     const code = generateCode();
     const normalized = normalizeCode(code);
@@ -353,6 +369,15 @@ function renderRail(): string {
         ${nav('session', 'Active session', 'monitor', state.mode === 'session' ? '' : '—')}
       </nav>
       <div class="rail-spacer"></div>
+      <button class="account-card" data-action="open-account">
+        ${state.account && state.account.avatar_url
+          ? `<img class="account-avatar" src="${esc(state.serverUrl + state.account.avatar_url)}${state.account.avatar_url.includes('?') ? '&' : '?'}v=${state.avatarVersion}" alt="" />`
+          : `<span class="account-avatar fallback">${esc(state.account ? (state.account.name || 'HD').slice(0, 2).toUpperCase() : '?')}</span>`}
+        <span class="account-copy">
+          <span class="account-name">${esc(state.account ? state.account.name : 'Sign in')}</span>
+          <span class="account-sub">${esc(state.account ? state.account.email : 'Create account or sign in')}</span>
+        </span>
+      </button>
       <div class="server-card">
         <div class="server-row"><span class="status-dot"></span><span class="server-label">Rendezvous server</span></div>
         <button class="server-url" data-action="open-settings" title="${esc(state.serverUrl)}">${esc(state.serverUrl.replace(/^https?:\/\//, ''))}</button>
@@ -666,6 +691,67 @@ function renderPalette(): string {
     </div>`;
 }
 
+function renderAccount(): string {
+  if (!state.authOpen) return '';
+  if (state.account) {
+    const acct = state.account;
+    const avatar = acct.avatar_url
+      ? `<img class="avatar-preview" src="${esc(state.serverUrl + acct.avatar_url)}${acct.avatar_url.includes('?') ? '&' : '?'}v=${state.avatarVersion}" alt="Profile picture" />`
+      : `<div class="avatar-preview fallback">${esc((acct.name || 'HD').slice(0, 2).toUpperCase())}</div>`;
+    return `
+    <div class="overlay" data-action="overlay-close">
+      <div class="modal" role="dialog" aria-modal="true" aria-label="Account" data-stop="1">
+        <div class="modal-head">${icon('shield')}<h2>Account</h2><span style="flex:1"></span><button class="icon-btn" data-action="close-account" aria-label="Close">✕</button></div>
+        <div class="modal-body">
+          <div class="account-profile">
+            ${avatar}
+            <div>
+              <div class="account-profile-name">${esc(acct.name)}</div>
+              <div class="muted">${esc(acct.email)}</div>
+              <div class="account-peer">Peer ID <code>${esc(acct.peer_id)}</code></div>
+            </div>
+          </div>
+          <div>
+            <label class="field-label" for="pfp-input">Profile picture (max 8 MB · PNG, JPEG, WebP, GIF)</label>
+            <div class="btn-row" style="margin-top:6px">
+              <input id="pfp-input" type="file" accept="image/png,image/jpeg,image/webp,image/gif" class="text-input" style="padding:7px" />
+            </div>
+            <p class="muted" style="font-size:11px;margin-top:6px">Uploaded to your self-hosted server and served back as your avatar.</p>
+          </div>
+          <div class="notice">Signed in as <b>${esc(acct.name)}</b>. Your account is optional — guest connections still work.</div>
+        </div>
+        <div class="modal-foot">
+          <button class="btn danger" data-action="auth-signout">Sign out</button>
+          <button class="btn primary" data-action="close-account">Done</button>
+        </div>
+      </div>
+    </div>`;
+  }
+  const isRegister = state.authMode === 'register';
+  return `
+    <div class="overlay" data-action="overlay-close">
+      <div class="modal" role="dialog" aria-modal="true" aria-label="Account" data-stop="1">
+        <div class="modal-head">${icon('shield')}<h2>${isRegister ? 'Create account' : 'Sign in'}</h2><span style="flex:1"></span><button class="icon-btn" data-action="close-account" aria-label="Close">✕</button></div>
+        <div class="modal-body">
+          <div class="auth-tabs">
+            <button class="seg ${!isRegister ? 'on' : ''}" data-auth-mode="login">Sign in</button>
+            <button class="seg ${isRegister ? 'on' : ''}" data-auth-mode="register">Create account</button>
+          </div>
+          <form data-action="auth-form" style="display:flex;flex-direction:column;gap:12px">
+            ${isRegister ? `<div><label class="field-label" for="auth-name">Name</label><input class="text-input" id="auth-name" name="name" maxlength="40" autocomplete="name" required /></div>` : ''}
+            <div><label class="field-label" for="auth-email">Email</label><input class="text-input" id="auth-email" name="email" type="email" maxlength="120" autocomplete="email" required /></div>
+            <div><label class="field-label" for="auth-pw">Password</label><input class="text-input" id="auth-pw" name="password" type="password" minlength="8" maxlength="200" autocomplete="${isRegister ? 'new-password' : 'current-password'}" required /></div>
+            ${state.authError ? `<div class="auth-error">${esc(state.authError)}</div>` : ''}
+            <div class="btn-row" style="margin-top:2px">
+              <button class="btn primary" type="submit" ${state.authBusy ? 'disabled' : ''}>${state.authBusy ? 'Please wait…' : isRegister ? 'Create account' : 'Sign in'}</button>
+            </div>
+          </form>
+          <div class="notice">Accounts are optional and stored only on <b>${esc(state.serverUrl.replace(/^https?:\/\//, ''))}</b>. You can still connect as a guest with an ID and code.</div>
+        </div>
+      </div>
+    </div>`;
+}
+
 function render(): void {
   const app = document.getElementById('app');
   if (!app) return;
@@ -679,6 +765,7 @@ function render(): void {
       </main>
     </div>
     ${renderSettings()}
+    ${renderAccount()}
     ${renderPalette()}
     ${state.toast ? `<div class="toast" role="status">${esc(state.toast)}</div>` : ''}`;
   const pi = document.getElementById('palette-input') as HTMLInputElement | null;
@@ -736,6 +823,91 @@ async function exportDiagnosticsBundle(): Promise<void> {
   }
 }
 
+async function refreshAccount(): Promise<void> {
+  if (!state.token) { state.account = null; return; }
+  try {
+    const res = await fetch(`${state.serverUrl}/api/auth/me`, { headers: { Authorization: `Bearer ${state.token}` } });
+    if (!res.ok) throw new Error('session expired');
+    const data = await res.json();
+    state.account = data.user;
+  } catch {
+    state.token = null;
+    state.account = null;
+    localStorage.removeItem('hawserdesk.token');
+  }
+}
+
+async function submitAuth(form: HTMLFormElement): Promise<void> {
+  const fd = new FormData(form);
+  const mode = state.authMode;
+  state.authBusy = true;
+  state.authError = '';
+  render();
+  try {
+    const res = await fetch(`${state.serverUrl}/api/auth/${mode}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        name: fd.get('name') || undefined,
+        email: fd.get('email'),
+        password: fd.get('password'),
+      }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.text || data.error || 'Could not sign in');
+    state.token = data.token;
+    state.account = data.user;
+    localStorage.setItem('hawserdesk.token', data.token);
+    state.authBusy = false;
+    state.authError = '';
+    toast(mode === 'register' ? 'Account created' : 'Signed in');
+    render();
+  } catch (err) {
+    state.authBusy = false;
+    state.authError = err instanceof Error ? err.message : 'Request failed';
+    render();
+  }
+}
+
+async function uploadAvatar(file: File): Promise<void> {
+  if (!state.account || !state.token) return;
+  if (!['image/png', 'image/jpeg', 'image/webp', 'image/gif'].includes(file.type)) {
+    toast('Profile picture must be PNG, JPEG, WebP, or GIF');
+    return;
+  }
+  if (file.size > 8 * 1024 * 1024) {
+    toast('Profile picture must be 8 MB or smaller');
+    return;
+  }
+  try {
+    const res = await fetch(`${state.serverUrl}/api/auth/avatar`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${state.token}`, 'Content-Type': file.type },
+      body: file,
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.text || 'Upload failed');
+    state.account = data.user;
+    state.avatarVersion++;
+    toast('Profile picture updated');
+    render();
+  } catch (err) {
+    toast(err instanceof Error ? err.message : 'Upload failed');
+  }
+}
+
+async function signOut(): Promise<void> {
+  if (state.token) {
+    try { await fetch(`${state.serverUrl}/api/auth/logout`, { method: 'POST', headers: { Authorization: `Bearer ${state.token}` } }); } catch {}
+  }
+  state.token = null;
+  state.account = null;
+  localStorage.removeItem('hawserdesk.token');
+  state.authOpen = false;
+  toast('Signed out');
+  render();
+}
+
 async function handleAction(action: string, target: HTMLElement, event: Event): Promise<void> {
   if (action === 'connect-form') {
     event.preventDefault();
@@ -758,7 +930,7 @@ async function handleAction(action: string, target: HTMLElement, event: Event): 
   if (action === 'close-settings') { state.settingsOpen = false; render(); return; }
   if (action === 'overlay-close') {
     if (target.dataset.stop === '1') return;
-    state.settingsOpen = false; state.paletteOpen = false; render(); return;
+    state.settingsOpen = false; state.paletteOpen = false; state.authOpen = false; render(); return;
   }
   if (action === 'save-server') {
     const input = document.getElementById('server-url') as HTMLInputElement | null;
@@ -805,6 +977,9 @@ async function handleAction(action: string, target: HTMLElement, event: Event): 
   if (action === 'toggle-chat') { state.chatOpen = !state.chatOpen; render(); return; }
   if (action === 'toggle-transfer') { state.transferOpen = !state.transferOpen; render(); return; }
   if (action === 'disconnect') { await disconnect(); return; }
+  if (action === 'open-account') { state.authOpen = true; state.authError = ''; render(); return; }
+  if (action === 'close-account') { state.authOpen = false; render(); return; }
+  if (action === 'auth-signout') { await signOut(); return; }
   if (action === 'export-config') { await exportConfig(); return; }
   if (action === 'export-diagnostics') { await exportDiagnosticsBundle(); return; }
   if (action === 'toggle-lan') {
@@ -885,6 +1060,12 @@ document.addEventListener('click', async event => {
     if (peer) toast(`Enter the pairing code shown on ${peer.name}`);
     return;
   }
+  if (el.dataset.authMode) {
+    state.authMode = el.dataset.authMode as 'login' | 'register';
+    state.authError = '';
+    render();
+    return;
+  }
   if (el.dataset.viewport) {
     const mode = el.dataset.viewport as 'fit' | 'one_to_one' | 'scaled';
     state.viewport = await call<ViewportState>('set_viewport_mode', { mode }, () => ({ ...state.viewport, mode }));
@@ -928,6 +1109,11 @@ document.addEventListener('click', async event => {
 document.addEventListener('change', async event => {
   const target = event.target as HTMLElement | null;
   if (!target) return;
+  if (target.id === 'pfp-input' && target instanceof HTMLInputElement) {
+    const file = target.files?.[0];
+    if (file) await uploadAvatar(file);
+    return;
+  }
   if (target.matches('select[data-action="select-monitor"]')) {
     const id = Number((target as HTMLSelectElement).value);
     state.viewport = await call<ViewportState>('select_monitor', { id }, () => ({ ...state.viewport, selected_monitor: id }));
@@ -949,9 +1135,10 @@ document.addEventListener('change', async event => {
 });
 
 document.addEventListener('submit', event => {
-  const form = (event.target as HTMLElement | null)?.closest<HTMLFormElement>('[data-action="connect-form"],[data-action="chat-form"]');
+  const form = (event.target as HTMLElement | null)?.closest<HTMLFormElement>('[data-action="connect-form"],[data-action="chat-form"],[data-action="auth-form"]');
   if (!form) return;
   const action = form.dataset.action!;
+  if (action === 'auth-form') { event.preventDefault(); void submitAuth(form); return; }
   void handleAction(action, form, event);
 });
 
@@ -991,6 +1178,7 @@ async function boot(): Promise<void> {
   state.lanEnabled = Boolean(bootData.lan_discovery_enabled);
   if (bootData.viewport) state.viewport = bootData.viewport;
   if (bootData.recording) state.recording = bootData.recording;
+  if (state.token) await refreshAccount();
   if (isTauri()) {
     try {
       await listen('session-event', ev => {

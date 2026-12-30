@@ -29,7 +29,7 @@ jobs:
           npm run test:cli
       - run: npm run build:web
       - name: Build AppImage + deb
-        run: npm run tauri:build -- --bundles appimage,deb
+        run: npm run tauri:build -- --bundles appimage,deb,rpm
       - name: Checksums (+ optional detached signatures)
         run: bash scripts/checksums.sh apps/desktop/src-tauri/target/release/bundle
       - uses: actions/upload-artifact@v4
@@ -38,6 +38,7 @@ jobs:
           path: |
             apps/desktop/src-tauri/target/release/bundle/appimage/**
             apps/desktop/src-tauri/target/release/bundle/deb/**
+            apps/desktop/src-tauri/target/release/bundle/rpm/**
             apps/desktop/src-tauri/target/release/bundle/SHA256SUMS.txt*
 
   windows:

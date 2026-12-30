@@ -28,7 +28,7 @@
       }
     ],
     "security": {
-      "csp": "default-src 'self'; img-src 'self' asset: http://asset.localhost data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self' ipc: http://ipc.localhost ws: wss: http: https:; font-src 'self' data:; base-uri 'none'; frame-ancestors 'none'"
+      "csp": "default-src 'self'; img-src 'self' asset: http://asset.localhost data: blob: https: http:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self' ipc: http://ipc.localhost ws: wss: http: https:; font-src 'self' data:; base-uri 'none'; frame-ancestors 'none'"
     }
   },
   "bundle": {
@@ -37,7 +37,8 @@
       "msi",
       "nsis",
       "appimage",
-      "deb"
+      "deb",
+      "rpm"
     ],
     "icon": [
       "icons/32x32.png",

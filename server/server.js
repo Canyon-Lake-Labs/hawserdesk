@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-CLL-RCP-NET-A3C-1.0
 // Copyright (c) 2026 Canyon Lake Labs.
-// HawserDesk rendezvous server: no accounts, no code storage, no telemetry.
+// HawserDesk rendezvous server: optional accounts + profiles, no code storage, no telemetry.
 //   node server.js
 //   GET  /              minimal status page
 //   GET  /healthz       health JSON
@@ -36,14 +36,34 @@ const SOURCE_REPO_URL = (E.SOURCE_REPO_URL || 'https://github.com/Canyon-Lake-La
 const SOURCE_TARBALL_URL = (E.SOURCE_TARBALL_URL || `${SOURCE_REPO_URL}/archive/refs/heads/main.tar.gz`).trim();
 const LICENSE_URL = (E.HAWSERDESK_LICENSE_URL || 'https://licenses.canyonlakelabs.com/text/LICENSE-CLL-RCP-NET-A3C-1.0.txt').trim();
 const LICENSE_ID = 'CLL-RCP-NET-A3C-1.0';
+const MAX_AVATAR_BYTES = 8 * 1024 * 1024;
+const AVATAR_DIR = path.join(DIR, 'avatars');
 
 if (TURN && !TURN_KEY) throw new Error('HAWSERDESK_TURN_KEY is required when HAWSERDESK_TURN is set');
 
 fs.mkdirSync(DIR, { recursive: true, mode: 0o700 });
+fs.mkdirSync(AVATAR_DIR, { recursive: true, mode: 0o700 });
 const db = new DatabaseSync(path.join(DIR, 'hawserdesk.sqlite'));
 db.exec(`PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON; PRAGMA busy_timeout=4000;
 CREATE TABLE IF NOT EXISTS stats(k TEXT PRIMARY KEY, v INTEGER NOT NULL);
-CREATE TABLE IF NOT EXISTS meta(k TEXT PRIMARY KEY, v TEXT NOT NULL);`);
+CREATE TABLE IF NOT EXISTS meta(k TEXT PRIMARY KEY, v TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS accounts(
+  id INTEGER PRIMARY KEY,
+  peer_id TEXT NOT NULL UNIQUE,
+  name TEXT NOT NULL,
+  email TEXT NOT NULL UNIQUE COLLATE NOCASE,
+  pw TEXT NOT NULL,
+  avatar TEXT NOT NULL DEFAULT '',
+  avatar_mime TEXT NOT NULL DEFAULT '',
+  made INTEGER NOT NULL,
+  last INTEGER NOT NULL DEFAULT 0
+);
+CREATE TABLE IF NOT EXISTS account_tokens(
+  token_hash TEXT PRIMARY KEY,
+  user INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+  made INTEGER NOT NULL,
+  used INTEGER NOT NULL
+);`);
 const statStmt = db.prepare('INSERT INTO stats(k,v) VALUES(?,?) ON CONFLICT(k) DO UPDATE SET v=v+excluded.v');
 const getStatStmt = db.prepare('SELECT v FROM stats WHERE k=?');
 const bump = (key, n = 1) => { try { statStmt.run(key, n); } catch {} };
@@ -53,6 +73,193 @@ const nowMs = () => Date.now();
 
 const log = (what, detail = '') => console.log(`[${new Date().toISOString()}] ${what}${detail ? ' ' + detail : ''}`);
 const text = (s, n) => String(s ?? '').replace(/[\p{C}]/gu, '').replace(/\s+/g, ' ').trim().slice(0, n);
+
+// ---- optional account auth + profile helpers
+const hashToken = token => crypto.createHash('sha256').update(String(token)).digest('hex');
+function hashPassword(password) {
+  const salt = crypto.randomBytes(16);
+  const key = crypto.scryptSync(String(password).normalize('NFKC'), salt, 32, { N: 1 << 14, r: 8, p: 1, maxmem: 64 << 20 });
+  return salt.toString('hex') + '$' + key.toString('hex');
+}
+function verifyPassword(password, stored) {
+  try {
+    const [saltHex, keyHex] = String(stored || '').split('$');
+    if (!saltHex || !keyHex) return false;
+    const expected = Buffer.from(keyHex, 'hex');
+    const actual = crypto.scryptSync(String(password).normalize('NFKC'), Buffer.from(saltHex, 'hex'), expected.length, { N: 1 << 14, r: 8, p: 1, maxmem: 64 << 20 });
+    return expected.length === actual.length && crypto.timingSafeEqual(expected, actual);
+  } catch { return false; }
+}
+function newAccountPeerId() {
+  let id;
+  do {
+    id = String(crypto.randomInt(1, 10));
+    for (let i = 0; i < 8; i++) id += String(crypto.randomInt(0, 10));
+  } while (peers.has(id) || db.prepare('SELECT 1 FROM accounts WHERE peer_id=?').get(id));
+  return id;
+}
+function publicAccount(row) {
+  if (!row) return null;
+  return {
+    id: row.id,
+    peer_id: row.peer_id,
+    name: row.name,
+    email: row.email,
+    avatar_url: row.avatar ? `/avatars/${row.avatar}` : null,
+    created_at: row.made,
+  };
+}
+function createAccountToken(userId) {
+  const token = 'hd_' + crypto.randomBytes(32).toString('base64url');
+  db.prepare('INSERT INTO account_tokens(token_hash,user,made,used) VALUES(?,?,?,?)').run(hashToken(token), userId, now(), now());
+  return token;
+}
+function accountByToken(token) {
+  if (typeof token !== 'string' || !token.startsWith('hd_') || token.length > 100) return null;
+  const row = db.prepare('SELECT a.* FROM account_tokens t JOIN accounts a ON a.id=t.user WHERE t.token_hash=?').get(hashToken(token));
+  if (!row) return null;
+  if (now() - row.used > 30 * DAY) return null;
+  try {
+    db.prepare('UPDATE account_tokens SET used=? WHERE token_hash=?').run(now(), hashToken(token));
+    db.prepare('UPDATE accounts SET last=? WHERE id=?').run(now(), row.id);
+  } catch {}
+  return row;
+}
+function bearerToken(req) {
+  const m = /^Bearer\s+(\S+)$/i.exec(req.headers.authorization || '');
+  return m ? m[1] : null;
+}
+function readBody(req, maxBytes) {
+  return new Promise((resolve, reject) => {
+    const parts = []; let total = 0; let done = false;
+    req.on('data', chunk => {
+      if (done) return;
+      total += chunk.length;
+      if (total > maxBytes) {
+        done = true;
+        reject(new No(413, 'too_big', `Request body exceeds ${Math.round(maxBytes / (1024 * 1024))} MB limit.`));
+        req.resume();
+        return;
+      }
+      parts.push(chunk);
+    });
+    req.on('end', () => { if (!done) { done = true; resolve(Buffer.concat(parts)); } });
+    req.on('error', err => { if (!done) { done = true; reject(err); } });
+  });
+}
+async function readJson(req, maxBytes = 32 * 1024) {
+  const raw = await readBody(req, maxBytes);
+  try {
+    const value = JSON.parse(raw.toString('utf8') || '{}');
+    if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('bad body');
+    return value;
+  } catch {
+    throw new No(400, 'bad_json', 'Please send a valid JSON body.');
+  }
+}
+function detectImage(buf) {
+  if (buf.length >= 8 && buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4e && buf[3] === 0x47 && buf[4] === 0x0d && buf[5] === 0x0a && buf[6] === 0x1a && buf[7] === 0x0a) return { ext: 'png', mime: 'image/png' };
+  if (buf.length >= 3 && buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) return { ext: 'jpg', mime: 'image/jpeg' };
+  if (buf.length >= 12 && buf.toString('ascii', 0, 4) === 'RIFF' && buf.toString('ascii', 8, 12) === 'WEBP') return { ext: 'webp', mime: 'image/webp' };
+  if (buf.length >= 6 && (buf.toString('ascii', 0, 6) === 'GIF87a' || buf.toString('ascii', 0, 6) === 'GIF89a')) return { ext: 'gif', mime: 'image/gif' };
+  return null;
+}
+function avatarsMime(name) {
+  if (name.endsWith('.png')) return 'image/png';
+  if (name.endsWith('.jpg')) return 'image/jpeg';
+  if (name.endsWith('.webp')) return 'image/webp';
+  if (name.endsWith('.gif')) return 'image/gif';
+  return 'application/octet-stream';
+}
+async function handleAuthHttp(req, res, p) {
+  if (p === '/api/auth/register' && req.method === 'POST') {
+    limit('register ' + ipOf(req), 20, 3600);
+    const body = await readJson(req);
+    const name = text(body.name, 40);
+    const email = text(body.email, 120).toLowerCase();
+    const password = String(body.password ?? '');
+    if (name.length < 2) throw new No(400, 'name', 'Please enter your name.');
+    if (!/^[^\s@"<>]+@[^\s@"<>]+\.[^\s@"<>]{2,}$/.test(email)) throw new No(400, 'email', 'Please enter a full email address.');
+    if (password.length < 8 || password.length > 200) throw new No(400, 'password', 'Password must be 8 to 200 characters.');
+    if (db.prepare('SELECT 1 FROM accounts WHERE email=?').get(email)) throw new No(409, 'email_taken', 'There is already an account with this email.');
+    const peerId = newAccountPeerId();
+    const info = db.prepare('INSERT INTO accounts(peer_id,name,email,pw,made,last) VALUES(?,?,?,?,?,?)').run(peerId, name, email, hashPassword(password), now(), now());
+    const id = Number(info.lastInsertRowid);
+    const token = createAccountToken(id);
+    const user = db.prepare('SELECT * FROM accounts WHERE id=?').get(id);
+    bump('accounts_registered');
+    log('account registered', peerId);
+    return json(res, 201, { ok: true, token, user: publicAccount(user) });
+  }
+  if (p === '/api/auth/login' && req.method === 'POST') {
+    limit('login ' + ipOf(req), 30, 900);
+    const body = await readJson(req);
+    const email = text(body.email, 120).toLowerCase();
+    const password = String(body.password ?? '');
+    limit('login@' + email, 10, 900);
+    const user = db.prepare('SELECT * FROM accounts WHERE email=?').get(email);
+    if (!user || !verifyPassword(password, user.pw)) throw new No(403, 'wrong', 'The email or password is wrong.');
+    const token = createAccountToken(user.id);
+    return json(res, 200, { ok: true, token, user: publicAccount(user) });
+  }
+  if (p === '/api/auth/logout' && req.method === 'POST') {
+    const token = bearerToken(req);
+    if (token) db.prepare('DELETE FROM account_tokens WHERE token_hash=?').run(hashToken(token));
+    return json(res, 200, { ok: true });
+  }
+  if (p === '/api/auth/me' && req.method === 'GET') {
+    const user = accountByToken(bearerToken(req));
+    if (!user) throw new No(401, 'signin', 'Please sign in.');
+    return json(res, 200, { ok: true, user: publicAccount(user) });
+  }
+  if (p === '/api/auth/avatar' && req.method === 'POST') {
+    const user = accountByToken(bearerToken(req));
+    if (!user) throw new No(401, 'signin', 'Please sign in.');
+    const raw = await readBody(req, MAX_AVATAR_BYTES);
+    if (!raw.length) throw new No(400, 'empty', 'Empty image.');
+    const kind = detectImage(raw);
+    if (!kind) throw new No(415, 'type', 'Avatar must be PNG, JPEG, WebP, or GIF.');
+    if (raw.length > MAX_AVATAR_BYTES) throw new No(413, 'too_big', 'Profile picture must be 8 MB or smaller.');
+    const filename = `${user.id}.${kind.ext}`;
+    const target = path.join(AVATAR_DIR, filename);
+    fs.writeFileSync(target, raw, { mode: 0o600 });
+    if (user.avatar && user.avatar !== filename) {
+      try { fs.rmSync(path.join(AVATAR_DIR, user.avatar), { force: true }); } catch {}
+    }
+    db.prepare('UPDATE accounts SET avatar=?, avatar_mime=? WHERE id=?').run(filename, kind.mime, user.id);
+    const updated = db.prepare('SELECT * FROM accounts WHERE id=?').get(user.id);
+    bump('avatars_uploaded');
+    return json(res, 200, { ok: true, user: publicAccount(updated) });
+  }
+  if (p === '/api/auth/avatar' && req.method === 'DELETE') {
+    const user = accountByToken(bearerToken(req));
+    if (!user) throw new No(401, 'signin', 'Please sign in.');
+    if (user.avatar) { try { fs.rmSync(path.join(AVATAR_DIR, user.avatar), { force: true }); } catch {} }
+    db.prepare("UPDATE accounts SET avatar='', avatar_mime='' WHERE id=?").run(user.id);
+    const updated = db.prepare('SELECT * FROM accounts WHERE id=?').get(user.id);
+    return json(res, 200, { ok: true, user: publicAccount(updated) });
+  }
+  if (p === '/api/auth/me' && req.method === 'PATCH') {
+    const user = accountByToken(bearerToken(req));
+    if (!user) throw new No(401, 'signin', 'Please sign in.');
+    const body = await readJson(req);
+    const name = text(body.name, 40);
+    if (name.length < 2) throw new No(400, 'name', 'Please enter your name.');
+    db.prepare('UPDATE accounts SET name=? WHERE id=?').run(name, user.id);
+    return json(res, 200, { ok: true, user: publicAccount(db.prepare('SELECT * FROM accounts WHERE id=?').get(user.id)) });
+  }
+  if (p.startsWith('/avatars/')) {
+    if (!['GET', 'HEAD'].includes(req.method)) throw new No(405, 'method', 'Method not allowed.');
+    const filename = p.slice('/avatars/'.length);
+    if (!/^\d+\.(png|jpg|webp|gif)$/.test(filename)) throw new No(404, 'none', 'Not found.');
+    const target = path.join(AVATAR_DIR, filename);
+    if (!fs.existsSync(target)) throw new No(404, 'none', 'Not found.');
+    const body = fs.readFileSync(target);
+    res.writeHead(200, { ...HEAD, 'Content-Type': avatarsMime(filename), 'Content-Length': body.length, 'Cache-Control': 'no-cache' });
+    return res.end(req.method === 'HEAD' ? '' : body);
+  }
+  return false;
+}
 
 class No extends Error {
   constructor(status, code, message, sid = null) {
@@ -198,9 +405,12 @@ function handleHello(ctx, msg, helloTimer) {
   if (role !== 'host' && role !== 'helper') throw new No(400, 'bad_role', 'Role must be host or helper.');
   const name = text(msg.name, 40) || (role === 'host' ? 'Host' : 'Helper');
   const version = text(msg.version, 24) || '0.0.0';
+  const account = msg.token ? accountByToken(msg.token) : null;
   let id = role === 'host' ? text(msg.id, 12) : '';
   if (role === 'host') {
+    if (!id && account) id = account.peer_id;
     if (!/^[1-9]\d{8}$/.test(id)) throw new No(400, 'bad_id', 'Host ID must be 9 digits and not start with 0.');
+    if (account && id !== account.peer_id) throw new No(403, 'id_mismatch', 'Signed-in hosts must use their account peer ID.', null);
     if (peers.has(id)) throw new No(409, 'id_in_use', 'That ID is already online. Generate a new one.', null);
   } else {
     id = newPeerId();
@@ -362,18 +572,22 @@ const json = (res, status, obj) => {
 const hostOf = req => (req.headers.host || '').replace(/:\d+$/, '').toLowerCase();
 const ipOf = req => HTTPS ? text(req.headers['cf-connecting-ip'], 60) || 'none' : (req.socket.remoteAddress || 'none');
 
-const server = http.createServer({ requestTimeout: 15000, headersTimeout: 8000 }, (req, res) => {
+const server = http.createServer({ requestTimeout: 30000, headersTimeout: 10000 }, async (req, res) => {
   try {
     const host = hostOf(req);
     if (!HOSTS.includes(host) && !ADMIN.includes(host)) { res.writeHead(404); return res.end(); }
-    if (!['GET', 'HEAD'].includes(req.method)) { res.writeHead(405, HEAD); return res.end(); }
     const url = new URL(req.url, 'http://localhost');
     const p = url.pathname;
+    if (p.startsWith('/api/auth/') || p.startsWith('/avatars/')) {
+      const handled = await handleAuthHttp(req, res, p);
+      if (handled !== false) return;
+    }
+    if (!['GET', 'HEAD'].includes(req.method)) { res.writeHead(405, HEAD); return res.end(); }
     if (p === '/healthz') {
       return json(res, 200, {
         ok: true, service: 'hawserdesk', version: VERSION, protocol: PROTOCOL,
         uptime: now() - started, peers: peers.size, sessions: sessions.size,
-        relayEnabled: Boolean(TURN), sessionsAccepted: stat('sessions_accepted'),
+        relayEnabled: Boolean(TURN), sessionsAccepted: stat('sessions_accepted'), accounts: stat('accounts_registered'),
       });
     }
     if (p === '/api/config') {
@@ -381,6 +595,7 @@ const server = http.createServer({ requestTimeout: 15000, headersTimeout: 8000 }
         name: 'HawserDesk', version: VERSION, protocol: PROTOCOL,
         websocket: '/ws', relay: TURN ? '/relay' : null, turnEnabled: Boolean(TURN),
         stun: ['stun:stun.cloudflare.com:3478'],
+        accounts: { optional: true, register: '/api/auth/register', login: '/api/auth/login', me: '/api/auth/me', avatar: '/api/auth/avatar', maxAvatarBytes: MAX_AVATAR_BYTES },
         license: LICENSE_ID,
         license_url: LICENSE_URL,
         source_repo_url: SOURCE_REPO_URL,
@@ -412,6 +627,10 @@ const server = http.createServer({ requestTimeout: 15000, headersTimeout: 8000 }
     });
     return res.end(req.method === 'HEAD' ? '' : body);
   } catch (err) {
+    if (err instanceof No) {
+      if (!res.headersSent) json(res, err.status, { error: err.code, text: err.message });
+      return;
+    }
     console.error(err);
     if (!res.headersSent) res.writeHead(500, HEAD);
     res.end('Server error');

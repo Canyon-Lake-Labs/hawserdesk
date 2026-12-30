@@ -36,7 +36,7 @@ jobs:
       - name: Build frontend
         run: npm run build:web
       - name: Build Tauri AppImage + deb
-        run: npm run tauri:build -- --bundles appimage,deb
+        run: npm run tauri:build -- --bundles appimage,deb,rpm
         env:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
@@ -51,6 +51,7 @@ jobs:
           path: |
             apps/desktop/src-tauri/target/release/bundle/appimage/**
             apps/desktop/src-tauri/target/release/bundle/deb/**
+            apps/desktop/src-tauri/target/release/bundle/rpm/**
             apps/desktop/src-tauri/target/release/bundle/SHA256SUMS.txt*
           retention-days: 14
 

@@ -71,6 +71,7 @@ pub fn set_server_url(url: String, state: State<'_, AppState>) -> Result<String,
 
 #[tauri::command]
 pub fn create_host_session(
+    id: Option<String>,
     permissions: Option<Permissions>,
     state: State<'_, AppState>,
 ) -> Result<HostSession, String> {
@@ -78,7 +79,15 @@ pub fn create_host_session(
     if let Some(p) = permissions {
         rt.permissions = p;
     }
-    let id = generate_peer_id();
+    let id = match id {
+        Some(requested) => {
+            if !requested.len().eq(&9) || requested.starts_with('0') || !requested.bytes().all(|b| b.is_ascii_digit()) {
+                return Err("peer ID must be 9 digits and not start with 0".into());
+            }
+            requested
+        }
+        None => generate_peer_id(),
+    };
     let code = generate_code();
     let normalized = format_code(&code).ok_or("failed to generate pairing code")?;
     let sid = random_sid();

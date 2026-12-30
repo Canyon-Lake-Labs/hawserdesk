@@ -25,7 +25,6 @@ if ($Portable) {
   $configArgs += @("--config", "src-tauri/tauri.portable.conf.json")
 }
 
-$env:TAURI_SIGNING_PRIVATE_KEY = $env:TAURI_SIGNING_PRIVATE_KEY
 Push-Location "apps/desktop"
 try {
   npm run build

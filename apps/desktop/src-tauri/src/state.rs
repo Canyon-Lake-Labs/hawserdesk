@@ -170,7 +170,7 @@ fn detect_portable() -> PortableStatus {
 impl RuntimeState {
     fn new() -> Self {
         let default_server = option_env!("HAWSERDESK_DEFAULT_SERVER")
-            .unwrap_or("http://127.0.0.1:21114")
+            .unwrap_or("https://hawserdesk-api.canyonlakelabs.com")
             .to_string();
         let portable = detect_portable();
         Self {
