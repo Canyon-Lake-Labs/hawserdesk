@@ -1,0 +1,14 @@
+# Caddy reverse proxy example for HawserDesk.
+# Replace help.example.com with your domain and point it at the server.
+help.example.com {
+    encode zstd gzip
+    reverse_proxy 127.0.0.1:21114 {
+        header_up Host {host}
+        header_up CF-Connecting-IP {remote_host}
+    }
+    header {
+        Strict-Transport-Security "max-age=31536000"
+        X-Content-Type-Options "nosniff"
+        Referrer-Policy "no-referrer"
+    }
+}

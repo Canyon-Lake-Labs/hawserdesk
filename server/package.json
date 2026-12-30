@@ -1,0 +1,19 @@
+{
+  "name": "@hawserdesk/server",
+  "version": "0.1.0",
+  "private": true,
+  "license": "LicenseRef-CLL-RCP-NET-A3C-1.0",
+  "description": "HawserDesk self-hosted rendezvous, signaling, and relay-door server",
+  "type": "commonjs",
+  "main": "server.js",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --test test/*.test.mjs"
+  },
+  "dependencies": {
+    "ws": "8.23.4"
+  }
+}

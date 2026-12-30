@@ -1,0 +1,61 @@
+# Dependencies and build output
+node_modules/
+dist/
+target/
+apps/desktop/src-tauri/gen/
+apps/desktop/src-tauri/target/
+*.tsbuildinfo
+
+# Environment, secrets, certificates
+.env
+.env.*
+!.env.example
+*.key
+*.pem
+*.p12
+*.pfx
+*.crt
+*.cer
+*.secret
+secrets.json
+credentials.json
+*.credentials
+.cloudflared/
+cloudflared/
+*cloudflared*.json
+*cloudflared*.yml
+*cloudflared*.yaml
+
+# Signing keys and updater private material
+*.minisign
+*.sig.key
+updater-private*
+tauri.key
+tauri.key.pub
+
+# Runtime data, logs, databases
+logs/
+*.log
+logs/
+*.db
+*.db-*
+*.sqlite
+*.sqlite-*
+*.sqlite3
+*.sqlite3-*
+*.sqlite-wal
+*.sqlite-shm
+*.sqlite-journal
+data/
+server/data/
+tokens/
+sessions/
+*.token
+*.session
+users.json
+
+# OS / editor
+.DS_Store
+Thumbs.db
+*.swp
+*.swo

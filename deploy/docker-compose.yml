@@ -1,0 +1,48 @@
+# HawserDesk self-host stack: rendezvous server + optional coturn relay.
+# Copy ../.env.example to ../.env, fill in HAWSERDESK_TURN_KEY, then:
+#   docker compose --env-file ../.env -f deploy/docker-compose.yml up -d --build
+services:
+  hawserdesk:
+    build:
+      context: ../server
+    restart: unless-stopped
+    env_file:
+      - ../.env
+    environment:
+      HAWSERDESK_BIND: 0.0.0.0
+      HAWSERDESK_PORT: 21114
+      HAWSERDESK_DATA: /data
+      HAWSERDESK_HTTPS: ${HAWSERDESK_HTTPS:-0}
+    ports:
+      - "127.0.0.1:21114:21114"
+    volumes:
+      - hawserdesk-data:/data
+    read_only: true
+    tmpfs:
+      - /tmp:size=16m,mode=1777
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+
+  coturn:
+    image: coturn/coturn:4.6.3
+    restart: unless-stopped
+    profiles: ["relay"]
+    network_mode: host
+    command:
+      - --listening-port=3478
+      - --fingerprint
+      - --lt-cred-mech
+      - --use-auth-secret
+      - --static-auth-secret=${HAWSERDESK_TURN_KEY}
+      - --realm=${HAWSERDESK_TURN_REALM:-hawserdesk}
+      - --no-cli
+      - --no-tls
+      - --no-dtls
+      - --min-port=49160
+      - --max-port=49200
+      - --log-file=stdout
+
+volumes:
+  hawserdesk-data:
