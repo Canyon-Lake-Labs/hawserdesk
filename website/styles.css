@@ -61,7 +61,7 @@ h1, h2, h3, p, dl, dd, dt { margin: 0; }
   border: 1px solid rgba(94, 234, 212, 0.28); color: var(--accent);
   box-shadow: 0 8px 28px rgba(56, 189, 248, 0.14);
 }
-.brand-mark svg { width: 24px; height: 24px; }
+.brand-mark svg, .brand-mark img { width: 100%; height: 100%; display: block; border-radius: 10px; }
 .site-nav { margin-left: auto; display: flex; align-items: center; gap: 26px; font-size: 13.5px; color: var(--soft); }
 .site-nav a:hover { color: var(--ink); }
 .nav-cta { border: 1px solid var(--line-strong); background: rgba(255, 255, 255, 0.04); padding: 8px 14px; border-radius: 999px; color: var(--ink) !important; }

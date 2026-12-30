@@ -7,7 +7,7 @@
 
 HawserDesk is licensed under the **Canyon Lake Labs Reciprocal Network License (`CLL-RCP-NET-A3C-1.0`)** — see [LICENSE](LICENSE). Third-party dependencies stay under their own upstream licenses; see [THIRD-PARTY.md](THIRD-PARTY.md).
 
-**Website:** <https://canyon-lake-labs.github.io/hawserdesk/> (source in `website/`, deployed via GitHub Pages).
+**Website:** <https://hawserdesk.canyonlakelabs.com/> (source in `website/`, also mirrored via GitHub Pages).
 
 ---
 
