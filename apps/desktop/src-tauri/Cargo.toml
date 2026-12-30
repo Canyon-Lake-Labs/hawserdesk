@@ -1,6 +1,6 @@
 [package]
 name = "hawserdesk"
-version = "0.1.1"
+version = "0.1.2"
 description = "HawserDesk — encrypted, consent-first remote help"
 authors = ["Canyon Lake Labs"]
 license = "LicenseRef-CLL-RCP-NET-A3C-1.0"

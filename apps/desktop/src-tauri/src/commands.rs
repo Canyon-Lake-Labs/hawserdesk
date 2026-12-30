@@ -108,6 +108,7 @@ pub fn create_host_session(
 #[tauri::command]
 pub async fn connect_to_peer(
     code: String,
+    host_id: Option<String>,
     server_url: Option<String>,
     state: State<'_, AppState>,
 ) -> Result<ConnectedSession, String> {
@@ -115,6 +116,16 @@ pub async fn connect_to_peer(
         return Err("invalid pairing code".into());
     }
     let normalized = format_code(&code).ok_or("invalid pairing code")?;
+    let peer_id = match host_id {
+        Some(raw) => {
+            let digits: String = raw.chars().filter(|c| c.is_ascii_digit()).collect();
+            if digits.len() != 9 || digits.starts_with('0') {
+                return Err("remote ID must be 9 digits and not start with 0".into());
+            }
+            digits
+        }
+        None => generate_peer_id(),
+    };
     let mut rt = state.0.lock().map_err(|_| "state lock poisoned")?;
     if let Some(url) = server_url {
         let parsed = url::Url::parse(url.trim()).map_err(|e| format!("invalid server URL: {e}"))?;
@@ -127,7 +138,6 @@ pub async fn connect_to_peer(
     let sid = random_sid();
     let sid_hex = hex::encode(sid);
     let handshake = CpaceHandshake::new(&normalized, sid, Role::Initiator);
-    let peer_id = generate_peer_id();
     let session = ConnectedSession {
         sid: sid_hex.clone(),
         peer_id: peer_id.clone(),

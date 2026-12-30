@@ -168,6 +168,12 @@ test('account auth, profile pictures up to 8 MB, and avatar serving', async () =
   assert.equal(bad.status, 415);
   const tooBig = await request('/api/auth/avatar', 'POST', { Authorization: 'Bearer ' + token, 'Content-Type': 'image/png' }, Buffer.concat([png, Buffer.alloc(8 * 1024 * 1024)]));
   assert.equal(tooBig.status, 413);
+  const preflight = await request('/api/auth/login', 'OPTIONS', { Origin: 'http://tauri.localhost', 'Access-Control-Request-Headers': 'content-type,authorization' });
+  assert.equal(preflight.status, 204);
+  assert.equal(preflight.headers['access-control-allow-origin'], '*');
+  const del = await request('/api/auth/me', 'DELETE', { Authorization: 'Bearer ' + token });
+  assert.equal(del.status, 200);
+  assert.equal((await request('/api/auth/me', 'GET', { Authorization: 'Bearer ' + token })).status, 401);
 });
 
 test('online errors and host rejection', async () => {

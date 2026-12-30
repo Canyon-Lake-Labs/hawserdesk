@@ -106,7 +106,7 @@ const state: AppState = {
   mode: 'connect',
   serverUrl: localStorage.getItem('hawserdesk.server') || DEFAULT_SERVER,
   peerId: '000000000',
-  version: '0.1.1',
+  version: '0.1.2',
   permissions: defaultPermissions(),
   recent: [],
   host: null,
@@ -201,10 +201,30 @@ async function call<T>(cmd: string, args: Record<string, unknown>, fallback: () 
   return await fallback();
 }
 
+function syncToastDom(): void {
+  let el = document.getElementById('hd-toast');
+  if (!state.toast) { el?.remove(); return; }
+  if (!el) {
+    el = document.createElement('div');
+    el.id = 'hd-toast';
+    el.className = 'toast';
+    el.setAttribute('role', 'status');
+    document.body.appendChild(el);
+  }
+  el.textContent = state.toast;
+}
+
 function toast(message: string): void {
   state.toast = message;
   if (state.toastTimer) window.clearTimeout(state.toastTimer);
-  state.toastTimer = window.setTimeout(() => { state.toast = ''; render(); }, 2400);
+  state.toastTimer = window.setTimeout(() => { state.toast = ''; syncToastDom(); }, 2600);
+  syncToastDom();
+}
+
+function renderIfIdle(): void {
+  if (state.authOpen || state.settingsOpen || state.paletteOpen) return;
+  const tag = document.activeElement?.tagName;
+  if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
   render();
 }
 
@@ -283,12 +303,14 @@ async function rotateCode(): Promise<void> {
   toast('New pairing code generated');
 }
 
-async function connectWithCode(rawCode: string): Promise<void> {
+async function connectWithCode(rawId: string, rawCode: string): Promise<void> {
+  const id = String(rawId || '').replace(/\D/g, '');
+  if (!/^[1-9]\d{8}$/.test(id)) { toast('Enter the 9-digit remote ID'); return; }
   const code = formatCode(rawCode);
   if (!code) { toast('Enter a valid 8-character pairing code'); return; }
-  const connected = await call('connect_to_peer', { code, serverUrl: state.serverUrl }, () => ({
+  const connected = await call('connect_to_peer', { code, hostId: id, serverUrl: state.serverUrl }, () => ({
     sid: crypto.randomUUID().replace(/-/g, ''),
-    peer_id: generatePeerId(),
+    peer_id: id,
     peer_name: 'Remote desktop',
   }));
   state.session = {
@@ -335,7 +357,7 @@ function startDiagnostics(): void {
     d.inputLatencyMs = Math.max(1, Math.round((d.icePath === 'relay' ? 7 : 3) + Math.random() * 2));
     d.frameDrops += Math.random() > 0.82 ? 1 : 0;
     d.candidates = Math.min(8, d.candidates + (Math.random() > 0.9 ? 1 : 0));
-    render();
+    renderIfIdle();
   }, 2200);
 }
 
@@ -433,10 +455,18 @@ function renderConnect(): string {
       <div class="grid-2">
         <section class="card card-pad">
           <div class="card-title">${icon('connect')} Pairing code <span class="muted">CPace → WebRTC</span></div>
-          <form data-action="connect-form">
-            <label class="field-label" for="pair-code">Host pairing code</label>
-            <div class="code-box">
-              <input id="pair-code" name="code" inputmode="text" autocomplete="off" spellcheck="false" maxlength="12" placeholder="XXXX-XXXX" aria-label="Pairing code" />
+          <form data-action="connect-form" class="pair-form">
+            <div class="pair-fields">
+              <div>
+                <label class="field-label" for="remote-id">Remote ID</label>
+                <div class="code-box id-box"><input id="remote-id" name="hostId" inputmode="numeric" autocomplete="off" maxlength="9" placeholder="123 456 789" aria-label="Remote ID" /></div>
+              </div>
+              <div>
+                <label class="field-label" for="pair-code">Pairing code</label>
+                <div class="code-box"><input id="pair-code" name="code" inputmode="text" autocomplete="off" spellcheck="false" maxlength="12" placeholder="XXXX-XXXX" aria-label="Pairing code" /></div>
+              </div>
+            </div>
+            <div class="btn-row" style="margin-top:14px">
               <button class="btn primary" type="submit">Connect ${icon('bolt')}</button>
             </div>
           </form>
@@ -779,8 +809,7 @@ function render(): void {
     </div>
     ${renderSettings()}
     ${renderAccount()}
-    ${renderPalette()}
-    ${state.toast ? `<div class="toast" role="status">${esc(state.toast)}</div>` : ''}`;
+    ${renderPalette()}`;
   const pi = document.getElementById('palette-input') as HTMLInputElement | null;
   if (pi) pi.focus();
 }
@@ -803,7 +832,7 @@ async function checkUpdates(silent = false): Promise<void> {
     state.updateNotes = result.notes;
     if (result.available && !silent) toast(`Update v${result.version} available`);
   }
-  render();
+  if (silent) renderIfIdle(); else render();
 }
 
 async function installUpdate(): Promise<void> {
@@ -960,7 +989,7 @@ async function handleAction(action: string, target: HTMLElement, event: Event): 
   if (action === 'connect-form') {
     event.preventDefault();
     const fd = new FormData(target as HTMLFormElement);
-    await connectWithCode(String(fd.get('code') || ''));
+    await connectWithCode(String(fd.get('hostId') || ''), String(fd.get('code') || ''));
     return;
   }
   if (action === 'chat-form') {
@@ -1090,8 +1119,11 @@ async function handleAction(action: string, target: HTMLElement, event: Event): 
 }
 
 document.addEventListener('click', async event => {
-  const el = (event.target as HTMLElement | null)?.closest<HTMLElement>('[data-nav],[data-action],[data-toggle-permission],[data-recent],[data-palette],[data-viewport],[data-mouse],[data-transfer-pause]');
+  const clickTarget = event.target as HTMLElement | null;
+  const el = clickTarget?.closest<HTMLElement>('[data-nav],[data-action],[data-toggle-permission],[data-recent],[data-palette],[data-viewport],[data-mouse],[data-transfer-pause],[data-auth-mode]');
   if (!el) return;
+  if (el.tagName === 'FORM') return;
+  if (el.dataset.action === 'overlay-close' && clickTarget?.closest('.modal')) return;
   if (el.dataset.nav) {
     const mode = el.dataset.nav as Mode;
     if (mode === 'session' && !state.session) { toast('No active session yet'); return; }
@@ -1106,7 +1138,13 @@ document.addEventListener('click', async event => {
   }
   if (el.dataset.recent) {
     const peer = state.recent.find(p => p.id === el.dataset.recent);
-    if (peer) toast(`Enter the pairing code shown on ${peer.name}`);
+    const idInput = document.getElementById('remote-id') as HTMLInputElement | null;
+    const codeInput = document.getElementById('pair-code') as HTMLInputElement | null;
+    if (peer && idInput) {
+      idInput.value = peer.id;
+      codeInput?.focus();
+      toast(`Enter the pairing code shown on ${peer.name}`);
+    }
     return;
   }
   if (el.dataset.authMode) {

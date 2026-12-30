@@ -212,6 +212,13 @@ async function handleAuthHttp(req, res, p) {
     if (!user) throw new No(401, 'signin', 'Please sign in.');
     return json(res, 200, { ok: true, user: publicAccount(user) });
   }
+  if (p === '/api/auth/me' && req.method === 'DELETE') {
+    const user = accountByToken(bearerToken(req));
+    if (!user) throw new No(401, 'signin', 'Please sign in.');
+    if (user.avatar) { try { fs.rmSync(path.join(AVATAR_DIR, user.avatar), { force: true }); } catch {} }
+    db.prepare('DELETE FROM accounts WHERE id=?').run(user.id);
+    return json(res, 200, { ok: true });
+  }
   if (p === '/api/auth/avatar' && req.method === 'POST') {
     const user = accountByToken(bearerToken(req));
     if (!user) throw new No(401, 'signin', 'Please sign in.');
@@ -255,7 +262,7 @@ async function handleAuthHttp(req, res, p) {
     const target = path.join(AVATAR_DIR, filename);
     if (!fs.existsSync(target)) throw new No(404, 'none', 'Not found.');
     const body = fs.readFileSync(target);
-    res.writeHead(200, { ...HEAD, 'Content-Type': avatarsMime(filename), 'Content-Length': body.length, 'Cache-Control': 'no-cache' });
+    res.writeHead(200, { ...HEAD, ...CORS, 'Content-Type': avatarsMime(filename), 'Content-Length': body.length, 'Cache-Control': 'no-cache' });
     return res.end(req.method === 'HEAD' ? '' : body);
   }
   return false;
@@ -564,9 +571,15 @@ const HEAD = {
   'Cross-Origin-Opener-Policy': 'same-origin',
   ...(HTTPS ? { 'Strict-Transport-Security': 'max-age=31536000' } : {}),
 };
+const CORS = {
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Headers': 'Content-Type, Authorization',
+  'Access-Control-Allow-Methods': 'GET, POST, PATCH, DELETE, OPTIONS',
+  'Access-Control-Max-Age': '600',
+};
 const json = (res, status, obj) => {
   const body = Buffer.from(JSON.stringify(obj));
-  res.writeHead(status, { ...HEAD, 'Content-Type': 'application/json', 'Cache-Control': 'no-store', 'Content-Length': body.length });
+  res.writeHead(status, { ...HEAD, ...CORS, 'Content-Type': 'application/json', 'Cache-Control': 'no-store', 'Content-Length': body.length });
   res.end(body);
 };
 const hostOf = req => (req.headers.host || '').replace(/:\d+$/, '').toLowerCase();
@@ -578,6 +591,10 @@ const server = http.createServer({ requestTimeout: 30000, headersTimeout: 10000 
     if (!HOSTS.includes(host) && !ADMIN.includes(host)) { res.writeHead(404); return res.end(); }
     const url = new URL(req.url, 'http://localhost');
     const p = url.pathname;
+    if (req.method === 'OPTIONS' && (p.startsWith('/api/') || p.startsWith('/avatars/'))) {
+      res.writeHead(204, { ...HEAD, ...CORS, 'Cache-Control': 'no-store' });
+      return res.end();
+    }
     if (p.startsWith('/api/auth/') || p.startsWith('/avatars/')) {
       const handled = await handleAuthHttp(req, res, p);
       if (handled !== false) return;

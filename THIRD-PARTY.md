@@ -15,6 +15,6 @@ HawserDesk is licensed under the Canyon Lake Labs Reciprocal License, network tr
 | coturn | Optional TURN relay (separate program) | BSD-3-Clause |
 | Inter | UI typography (bundled via system fallback or local asset) | OFL-1.1 |
 
-Design references: RustDesk and AnyDesk were used only as practical UX/architecture references. HawserDesk does not copy their source code, branding, logos, or proprietary protocols, and is not affiliated with or endorsed by either project.
+Design and UX references: RustDesk, AnyDesk, MeshCentral, Apache Guacamole, Sunshine + Moonlight, HopToDesk, TigerVNC, and Xpra. These were used only as practical workflow/layout references (pairing flow, device lists, session toolbar, web console density, streaming controls). HawserDesk does not copy their source code, branding, logos, or protocols, and is not affiliated with or endorsed by any of them.
 
 Full license texts for npm/Rust dependencies are available in their upstream packages and lockfiles.
