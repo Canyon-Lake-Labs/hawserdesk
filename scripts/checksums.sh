@@ -17,7 +17,7 @@ ROOT_DIR="$(pwd)"
 cd "$OUT_DIR"
 mapfile -t ARTIFACTS < <(find . -maxdepth 4 -type f \( \
   -name '*.msi' -o -name '*.exe' -o -name '*.AppImage' -o -name '*.deb' \
-  -o -name '*.rpm' -o -name '*.zip' -o -name '*.tar.gz' \) \
+  -o -name '*.rpm' -o -name '*.dmg' -o -name '*.zip' -o -name '*.tar.gz' \) \
   ! -name '*.sig' ! -name '*.minisig' \
   ! -path '*/tools/*' ! -path './deb/*_amd64/*' ! -path './rpm/*/usr/*' -print | sort)
 if [ "${#ARTIFACTS[@]}" -eq 0 ]; then

@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>NSScreenCaptureUsageDescription</key>
+  <string>HawserDesk shares your screen only after you explicitly allow a remote-help session.</string>
+  <key>NSMicrophoneUsageDescription</key>
+  <string>HawserDesk uses audio only when you enable host audio for a session.</string>
+  <key>NSAppleEventsUsageDescription</key>
+  <string>HawserDesk uses accessibility and input permissions only while you allow remote control.</string>
+</dict>
+</plist>

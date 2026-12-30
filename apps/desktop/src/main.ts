@@ -17,6 +17,7 @@ interface Permissions {
 }
 interface RecentPeer { id: string; name: string; last: string; }
 interface Account { id: number; peer_id: string; name: string; email: string; avatar_url: string | null; created_at: number; }
+interface UpdateCheck { available: boolean; current_version: string; version: string | null; notes: string | null; date: string | null; message: string; }
 interface Diagnostics {
   icePath: 'connecting' | 'direct' | 'relay';
   iceCandidateType: string;
@@ -88,6 +89,10 @@ interface AppState {
   authError: string;
   authBusy: boolean;
   avatarVersion: number;
+  updateAvailable: string | null;
+  updateNotes: string | null;
+  updateBusy: boolean;
+  updateProgress: number;
 }
 
 const CODE_ALPHABET = '23456789ABCDEFGHJKMNPQRSTUVWXYZ';
@@ -101,7 +106,7 @@ const state: AppState = {
   mode: 'connect',
   serverUrl: localStorage.getItem('hawserdesk.server') || DEFAULT_SERVER,
   peerId: '000000000',
-  version: '0.1.0',
+  version: '0.1.1',
   permissions: defaultPermissions(),
   recent: [],
   host: null,
@@ -154,6 +159,10 @@ const state: AppState = {
   authError: '',
   authBusy: false,
   avatarVersion: 0,
+  updateAvailable: null,
+  updateNotes: null,
+  updateBusy: false,
+  updateProgress: 0,
 };
 
 let diagTimer: number | null = null;
@@ -658,9 +667,13 @@ function renderSettings(): string {
           <div class="notice"><b>Honest UAC boundary:</b> standard user installs run as <code>asInvoker</code>. HawserDesk cannot answer UAC prompts or inject input into elevated/admin windows such as Task Manager or UAC dialogs. If needed, relaunch HawserDesk explicitly as administrator or use a separate opt-in elevated helper; no bypass is attempted.</div>
           <div class="notice"><b>Clipboard warning:</b> clipboard sync is off by default and must be enabled per session. Password managers and sensitive apps may mark content; review before enabling.</div>
           <div class="card card-pad" style="box-shadow:none;padding:13px">
-            <div class="card-title" style="margin-bottom:6px">${icon('shield')} Update channel</div>
+            <div class="card-title" style="margin-bottom:6px">${icon('shield')} Self-update <span class="muted">${state.updateAvailable ? `v${esc(state.updateAvailable)} available` : 'Signed'}</span></div>
             <div class="soft" style="font-size:12px">${esc(state.updateStatus)}</div>
-            <div class="btn-row" style="margin-top:10px"><button class="btn sm" data-action="check-updates">Check for updates</button></div>
+            ${state.updateAvailable ? `<div class="notice" style="margin-top:8px">${esc(state.updateNotes || 'A signed update is ready.')}${state.updateBusy && state.updateProgress > 0 ? ` · ${Math.round(state.updateProgress)}%` : ''}</div>` : ''}
+            <div class="btn-row" style="margin-top:10px">
+              <button class="btn sm" data-action="check-updates" ${state.updateBusy ? 'disabled' : ''}>${state.updateBusy ? 'Checking…' : 'Check for updates'}</button>
+              ${state.updateAvailable ? `<button class="btn sm primary" data-action="install-update" ${state.updateBusy ? 'disabled' : ''}>${state.updateBusy ? 'Installing…' : `Install v${esc(state.updateAvailable)} & restart`}</button>` : ''}
+            </div>
           </div>
         </div>
         <div class="modal-foot">
@@ -772,9 +785,44 @@ function render(): void {
   if (pi) pi.focus();
 }
 
-async function checkUpdates(): Promise<void> {
-  state.updateStatus = await call('check_for_updates', {}, () => 'Current build · v0.1.0 (local/unsigned mode)');
+async function checkUpdates(silent = false): Promise<void> {
+  const result = await call<UpdateCheck | string>('check_for_updates', {}, () => ({
+    available: false,
+    current_version: state.version,
+    version: null,
+    notes: null,
+    date: null,
+    message: `Current build · v${state.version} (local/browser mode)`,
+  }));
+  if (typeof result === 'string') {
+    state.updateStatus = result;
+    state.updateAvailable = null;
+  } else {
+    state.updateStatus = result.message;
+    state.updateAvailable = result.available ? result.version : null;
+    state.updateNotes = result.notes;
+    if (result.available && !silent) toast(`Update v${result.version} available`);
+  }
   render();
+}
+
+async function installUpdate(): Promise<void> {
+  if (!state.updateAvailable || state.updateBusy) return;
+  state.updateBusy = true;
+  state.updateProgress = 0;
+  state.updateStatus = `Downloading and verifying v${state.updateAvailable}…`;
+  render();
+  try {
+    const message = await call('install_update', {}, () => 'Self-update requires the packaged desktop app');
+    state.updateStatus = message;
+    toast(message);
+  } catch (err) {
+    state.updateStatus = err instanceof Error ? err.message : 'Update failed';
+    toast(state.updateStatus);
+  } finally {
+    state.updateBusy = false;
+    render();
+  }
 }
 
 async function exportConfig(): Promise<void> {
@@ -1038,6 +1086,7 @@ async function handleAction(action: string, target: HTMLElement, event: Event): 
     return;
   }
   if (action === 'check-updates') { await checkUpdates(); return; }
+  if (action === 'install-update') { await installUpdate(); return; }
 }
 
 document.addEventListener('click', async event => {
@@ -1185,9 +1234,15 @@ async function boot(): Promise<void> {
         const payload = ev.payload as { kind?: string; message?: string };
         if (payload?.message) toast(payload.message);
       });
+      await listen<[number, number | null]>('update-progress', ev => {
+        const [downloaded, total] = ev.payload || [0, null];
+        if (total && total > 0) state.updateProgress = Math.min(100, Math.round((downloaded / total) * 100));
+        render();
+      });
     } catch {}
   }
   render();
+  setTimeout(() => { void checkUpdates(true); }, 1800);
 }
 
 void boot();

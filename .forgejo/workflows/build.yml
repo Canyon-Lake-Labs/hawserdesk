@@ -78,3 +78,40 @@ jobs:
             apps/desktop/src-tauri/target/release/bundle/nsis/*.sig
             apps/desktop/src-tauri/target/release/bundle/portable/*.zip
             apps/desktop/src-tauri/target/release/bundle/SHA256SUMS.txt*
+
+  macos:
+    name: macOS universal app + DMG
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin,x86_64-apple-darwin
+      - run: npm ci
+      - name: Tests
+        run: |
+          npm run test:protocol
+          npm run test:server
+          npm run test:rust
+          npm run test:cli
+      - name: Build universal macOS app + DMG
+        run: bash scripts/build-macos.sh
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+      - name: Checksums
+        run: bash scripts/checksums.sh apps/desktop/src-tauri/target/universal-apple-darwin/release/bundle
+      - uses: actions/upload-artifact@v4
+        with:
+          name: hawserdesk-macos
+          path: |
+            apps/desktop/src-tauri/target/universal-apple-darwin/release/bundle/dmg/*.dmg
+            apps/desktop/src-tauri/target/universal-apple-darwin/release/bundle/macos/*.tar.gz
+            apps/desktop/src-tauri/target/universal-apple-darwin/release/bundle/macos/*.sig
+            apps/desktop/src-tauri/target/universal-apple-darwin/release/bundle/SHA256SUMS.txt*
+          retention-days: 14

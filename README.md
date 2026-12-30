@@ -155,6 +155,29 @@ bash scripts/checksums.sh apps/desktop/src-tauri/target/release/bundle
 
 CI/Forgejo: `.github/workflows/build.yml` and `.forgejo/workflows/build.yml` matrix Linux tests+bundles and Windows MSI/NSIS/offline/portable builds.
 
+
+## Self-updates (signed)
+
+The desktop app checks `https://hawserdesk.canyonlakelabs.com/updates/latest.json` for signed updates using `tauri-plugin-updater`. Settings shows **Check for updates** and **Install & restart** when a newer signed version is available.
+
+- Public key: `apps/desktop/src-tauri/tauri.conf.json` (`plugins.updater.pubkey`, fresh HawserDesk keypair).
+- Private key: `~/.config/hawserdesk/keys/hawserdesk-updater.key` (CI secret `TAURI_SIGNING_PRIVATE_KEY`; never committed).
+- Release manifest generation:
+  ```bash
+  node scripts/generate-update-manifest.mjs \
+    --version 0.1.1 \
+    --base-url https://github.com/Canyon-Lake-Labs/hawserdesk/releases/download/v0.1.1 \
+    --artifacts /tmp/release --out website/updates/latest.json \
+    --notes "Signed HawserDesk release"
+  ```
+  Deploy `website/updates/latest.json` to `https://hawserdesk.canyonlakelabs.com/updates/latest.json`.
+
+## Platform support
+
+- **Windows 10/11**: MSI + NSIS currentUser EXE, portable ZIP, offline WebView2 profiles.
+- **Linux**: AppImage, deb (Debian/Ubuntu/Mint), rpm (Fedora/RHEL/openSUSE).
+- **macOS 11+**: universal `.app` + `.dmg` + signed updater `.app.tar.gz`, built on GitHub Actions `macos-latest` (or a macOS VM) with `scripts/build-macos.sh`; `Info.plist` includes screen-capture/audio/accessibility usage descriptions.
+
 ## Headless CLI
 
 ```bash

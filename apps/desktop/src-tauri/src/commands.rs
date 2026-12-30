@@ -418,8 +418,13 @@ pub fn set_transfer_bandwidth(
 }
 
 #[tauri::command]
-pub async fn check_for_updates(app: tauri::AppHandle) -> Result<String, String> {
+pub async fn check_for_updates(app: tauri::AppHandle) -> Result<updater::UpdateCheck, String> {
     updater::check(&app).await
+}
+
+#[tauri::command]
+pub async fn install_update(app: tauri::AppHandle) -> Result<String, String> {
+    updater::install(&app).await
 }
 
 /// Consent command exposed for the native Allow/Deny dialog.

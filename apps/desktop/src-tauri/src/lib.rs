@@ -27,6 +27,7 @@ pub fn run() {
             commands::get_diagnostics,
             commands::export_config,
             commands::check_for_updates,
+            commands::install_update,
             commands::answer_consent,
             commands::export_diagnostics_bundle,
             commands::get_portable_status,
