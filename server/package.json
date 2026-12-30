@@ -1,6 +1,6 @@
 {
   "name": "@hawserdesk/server",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "private": true,
   "license": "LicenseRef-CLL-RCP-NET-A3C-1.0",
   "description": "HawserDesk self-hosted rendezvous, signaling, and relay-door server",

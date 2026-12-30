@@ -106,7 +106,7 @@ const state: AppState = {
   mode: 'connect',
   serverUrl: localStorage.getItem('hawserdesk.server') || DEFAULT_SERVER,
   peerId: '000000000',
-  version: '0.1.2',
+  version: '0.1.3',
   permissions: defaultPermissions(),
   recent: [],
   host: null,

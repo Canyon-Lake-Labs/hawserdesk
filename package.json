@@ -1,6 +1,6 @@
 {
   "name": "hawserdesk",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "private": true,
   "license": "LicenseRef-CLL-RCP-NET-A3C-1.0",
   "description": "HawserDesk \u2014 consent-first, end-to-end encrypted remote help",
