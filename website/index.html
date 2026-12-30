@@ -31,9 +31,9 @@
   <main id="top">
     <section class="hero">
       <div class="wrap">
-        <p class="kicker">Rust + Tauri 2 · Windows and Linux</p>
+        <p class="kicker">Rust + Tauri 2 · Windows, macOS and Linux</p>
         <h1>Encrypted remote help without the lock-in.</h1>
-        <p class="lede">HawserDesk lets someone you trust view and control your screen with your explicit approval. Sessions are end-to-end encrypted, there are no mandatory accounts, and you can self-host the server.</p>
+        <p class="lede">HawserDesk lets someone you trust see your screen with your explicit approval. Sessions are end-to-end encrypted, there are no mandatory accounts, and you can self-host the server.</p>
         <div class="actions">
           <a class="button primary" href="https://github.com/Canyon-Lake-Labs/hawserdesk" target="_blank" rel="noreferrer">View source</a>
           <a class="button" href="#self-host">Self-host the server</a>
@@ -47,39 +47,27 @@
         <div class="grid-list">
           <div class="item">
             <h3>Short-code pairing</h3>
-            <p>Share a 9-digit ID and 8-character code or QR code. The code never reaches the signaling server.</p>
+            <p>Share a 9-digit ID and an 8-character code. The code never reaches the signaling server.</p>
           </div>
           <div class="item">
-            <h3>Optional accounts</h3>
-            <p>Create an account, keep a stable peer ID, and upload a profile picture up to 8 MB. Guest connections still work.</p>
+            <h3>Screen sharing</h3>
+            <p>The host picks a screen; the helper watches, full screen or at actual size. Remote mouse and keyboard control is not available yet.</p>
           </div>
           <div class="item">
             <h3>Explicit consent</h3>
-            <p>Every incoming request must be allowed by the host. View, input, clipboard, files, and audio are separate per-session permissions.</p>
+            <p>Nothing is shared until the host clicks Allow. Receiving files can be switched off.</p>
           </div>
           <div class="item">
-            <h3>Direct or relayed transport</h3>
-            <p>WebRTC connects peers directly when possible. An optional TURN-over-WebSocket relay forwards encrypted bytes when a direct path is unavailable.</p>
+            <h3>Chat and files</h3>
+            <p>Send messages and single files up to 256 MB over the encrypted data channel.</p>
           </div>
           <div class="item">
-            <h3>Resumable transfers</h3>
-            <p>Chunked file and folder transfers verify every chunk with SHA-256, support pause/resume, and respect a bandwidth cap.</p>
+            <h3>Direct or relayed</h3>
+            <p>WebRTC connects peers directly when possible and can use your own TURN server when it cannot.</p>
           </div>
           <div class="item">
-            <h3>Multi-monitor controls</h3>
-            <p>Choose a display, switch between fit, 1:1, and scaled views, and use absolute or relative mouse mapping.</p>
-          </div>
-          <div class="item">
-            <h3>Opt-in recording</h3>
-            <p>Local recording is off by default. When enabled it requires explicit consent and shows a visible watermarked indicator.</p>
-          </div>
-          <div class="item">
-            <h3>LAN discovery</h3>
-            <p>Optional mDNS discovery finds other HawserDesk hosts on the same subnet without using a public signaling server.</p>
-          </div>
-          <div class="item">
-            <h3>Diagnostics and CLI</h3>
-            <p>Export sanitized connection diagnostics or test pairing codes, signaling, config, and relay tickets from the headless CLI.</p>
+            <h3>Optional accounts</h3>
+            <p>Keep a stable ID across devices. Guest connections work too.</p>
           </div>
         </div>
       </div>
@@ -91,8 +79,8 @@
         <div class="prose">
           <ul class="plain-list">
             <li><strong>Pairing code stays local.</strong> Both peers use CPace over Ristretto255 to derive a shared key from the code and session ID. Only public shares and confirmation tags go through signaling.</li>
-            <li><strong>Session content is end-to-end encrypted.</strong> WebRTC DTLS-SRTP and data channels carry screen video, input, clipboard, chat, and files. A relay only sees encrypted bytes.</li>
-            <li><strong>The host is always in control.</strong> A persistent yellow border and session bar are visible while connected. Clipboard sync is off by default, and <code>Ctrl+Alt+Shift+K</code> disconnects immediately.</li>
+            <li><strong>Session content is end-to-end encrypted.</strong> WebRTC DTLS-SRTP and data channels carry screen video, chat, and files. A relay only sees encrypted bytes.</li>
+            <li><strong>The host is always in control.</strong> A Disconnect button stays on screen, and <code>Ctrl+Alt+Shift+K</code> disconnects while the app is focused. The helper cannot control your computer.</li>
             <li><strong>Runs as a normal user.</strong> Standard installs do not request administrator rights. Like any normal Windows app, controlling an elevated window requires launching HawserDesk as administrator yourself.</li>
             <li><strong>No telemetry or account wall.</strong> Custom servers work from Settings. No invite wall, forced official server, or hidden background agent.</li>
           </ul>

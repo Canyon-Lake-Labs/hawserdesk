@@ -7,18 +7,23 @@
 
 HawserDesk is licensed under the **Canyon Lake Labs Reciprocal Network License (`CLL-RCP-NET-A3C-1.0`)** — see [LICENSE](LICENSE). Third-party dependencies stay under their own upstream licenses; see [THIRD-PARTY.md](THIRD-PARTY.md).
 
-**Website:** <https://hawserdesk.canyonlakelabs.com/> (source in `website/`, also mirrored via GitHub Pages). **Release:** <https://github.com/Canyon-Lake-Labs/hawserdesk/releases/tag/v0.1.1>. **API:** <https://hawserdesk-api.canyonlakelabs.com/>.
+**Website:** <https://hawserdesk.canyonlakelabs.com/> (source in `website/`, also mirrored via GitHub Pages). **Release:** <https://github.com/Canyon-Lake-Labs/hawserdesk/releases/latest>. **API:** <https://hawserdesk-api.canyonlakelabs.com/>.
 
 ---
 
 ## Architecture & threat model (summary)
 
-- **Desktop app (`apps/desktop`)** — Tauri 2 shell + Rust backend. The UI is a dark-first, DPI-aware three-mode workspace: **Connect**, **Host**, and **Active Session**. Rust modules isolate capture (`capture.rs`), input (`input.rs`), consent/policy (`security.rs`), CPace/signaling (`signaling_bridge.rs`), and signed updates (`updater.rs`) behind explicit capability boundaries.
+- **Desktop app (`apps/desktop`)** — Tauri 2 shell with a TypeScript UI. Signaling, CPace and WebRTC run in the webview (`src/net.ts`). Linux needs a WebKitGTK build with WebRTC enabled; many distributions ship it without.
 - **Shared protocol (`packages/protocol`, `crates/hawserdesk-core`)** — matching Rust + JS CPace-style PAKE over Ristretto255 with deterministic cross-language test vectors, unambiguous 8-character pairing codes, 9-digit peer IDs, and JSON signaling envelopes.
 - **Signaling/rendezvous server (`server/`)** — single-process Node.js 22+ service using `node:sqlite` by default, with optional accounts (`/api/auth/register`, `/api/auth/login`, `/api/auth/me`, `/api/auth/logout`), profile pictures up to 8 MB (`POST /api/auth/avatar`), and persistence isolated so Postgres can be added later. Provides `/ws` rendezvous, optional TURN-over-WebSocket `/relay` forwarding opaque bytes to `coturn`, `/healthz`, `/api/config`, and a minimal status page. No accounts, invite walls, telemetry, or official-server lockout.
-- **Transport** — short code is never sent to the server. Both peers derive a CPace generator from the code + session ID, exchange public shares via opaque signaling, derive a shared secret, and verify HMAC confirmation tags. WebRTC DTLS-SRTP + data channels then carry screen video, optional audio, input, clipboard, chat, and file transfers. Optional TURN relay only sees ciphertext.
-- **Consent & transparency** — explicit host Allow/Deny prompt, least-privilege permission toggles (view, input, clipboard, files, audio; clipboard is off by default), always-on yellow capture border, always-visible session bar, and global emergency disconnect shortcut (`Ctrl+Alt+Shift+K`). v1 has no hidden background/unattended agent mode.
-- **Second-wave practical features** — optional LAN/mDNS discovery (`_hawserdesk._tcp.local.`), chunked resumable transfers with per-chunk SHA-256 + pause/resume + bandwidth caps, multi-monitor/mouse-mapping ergonomics, opt-in watermarked local recording, sanitized diagnostics bundle export, headless `hawserdesk-cli`, portable `--portable` mode, and RCP-NET source-offer metadata on `/api/config` and the server status page.
+- **Transport** — the pairing code is never sent to the server. Both peers run CPace over opaque signaling and verify confirmation tags; SDP and ICE are then authenticated with the derived key. WebRTC carries screen video, chat and files.
+- **Consent** — nothing is shared until the host clicks Allow and picks a screen.
+
+### Not implemented yet
+
+Remote mouse/keyboard control, clipboard sync, audio, recording, LAN discovery and self-update are not available in the app. Some Rust scaffolding for them exists but the UI does not use it.
+
+Servers must run 0.1.4 or later: older ones reject the app's WebSocket `Origin`. Set `HAWSERDESK_ORIGINS` to allow extra origins.
 
 Full details: [docs/architecture-threat-model.md](docs/architecture-threat-model.md).
 
@@ -158,7 +163,7 @@ CI/Forgejo: `.github/workflows/build.yml` and `.forgejo/workflows/build.yml` mat
 
 ## Self-updates (currently disabled)
 
-Updater signature enforcement is disabled in unsigned builds (v0.1.3+) because it caused startup/update failures. The Settings panel still has a status card and reports that self-updates are disabled. Builds are unsigned and verified with `SHA256SUMS.txt`; re-enable signed updater artifacts only when a release signing setup is stable.
+Updater signature enforcement is disabled in unsigned builds (v0.1.3+) because it caused startup/update failures. Builds are unsigned and verified with `SHA256SUMS.txt`; re-enable signed updater artifacts only when a release signing setup is stable.
 
 ## Platform support
 

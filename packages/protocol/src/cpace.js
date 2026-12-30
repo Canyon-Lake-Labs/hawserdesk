@@ -3,7 +3,9 @@
 // CPace-style Ristretto255 PAKE profile matching crates/hawserdesk-core.
 import { ristretto255 } from '@noble/curves/ed25519.js';
 import { sha512 } from '@noble/hashes/sha2.js';
-import { createHmac, randomBytes } from 'node:crypto';
+import { hmac } from '@noble/hashes/hmac.js';
+import { sha256 } from '@noble/hashes/sha2.js';
+import { randomBytes, bytesToHex } from '@noble/hashes/utils.js';
 
 export const CPACE_DOMAIN = new TextEncoder().encode('HawserDesk/CPace/Ristretto255/v1');
 export const SESSION_ID_LEN = 16;
@@ -29,11 +31,7 @@ function bytesToBigIntLE(bytes) {
 
 function hexToBytes(hex) {
   if (!/^[0-9a-fA-F]*$/.test(hex) || hex.length % 2) throw new Error('invalid hex');
-  return Uint8Array.from(Buffer.from(hex, 'hex'));
-}
-
-function bytesToHex(bytes) {
-  return Buffer.from(bytes).toString('hex');
+  return Uint8Array.from({ length: hex.length / 2 }, (_, i) => parseInt(hex.slice(i * 2, i * 2 + 2), 16));
 }
 
 function scalarFromWide(bytes) {
@@ -49,7 +47,7 @@ function deriveGenerator(password, sid) {
 function confirmationTag(key, role, sid, initiatorShare, responderShare) {
   const label = role === 'initiator' ? 'initiator' : 'responder';
   const data = concat(CPACE_DOMAIN, '/confirm/', label, sid, initiatorShare, responderShare);
-  return new Uint8Array(createHmac('sha256', Buffer.from(key)).update(Buffer.from(data)).digest());
+  return hmac(sha256, Uint8Array.from(key), data);
 }
 
 export function parseSid(sid) {

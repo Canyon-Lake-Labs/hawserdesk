@@ -1,6 +1,6 @@
 {
   "name": "@hawserdesk/desktop",
-  "version": "0.1.3",
+  "version": "0.1.4",
   "private": true,
   "license": "LicenseRef-CLL-RCP-NET-A3C-1.0",
   "type": "module",
@@ -11,6 +11,8 @@
     "tauri": "tauri"
   },
   "dependencies": {
+    "@hawserdesk/protocol": "0.1.0",
+    "@noble/hashes": "2.5.1",
     "@tauri-apps/api": "2.13.0",
     "@tauri-apps/plugin-dialog": "2.9.0",
     "@tauri-apps/plugin-process": "2.4.0",

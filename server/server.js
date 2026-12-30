@@ -26,6 +26,10 @@ const DIR = E.HAWSERDESK_DATA || path.join(__dirname, 'data');
 const HOSTS = (E.HAWSERDESK_HOSTS || 'localhost,127.0.0.1').split(',').map(s => s.trim().toLowerCase()).filter(Boolean);
 const ADMIN = (E.HAWSERDESK_ADMIN_HOSTS || 'admin.localhost').split(',').map(s => s.trim().toLowerCase()).filter(Boolean);
 const HTTPS = E.HAWSERDESK_HTTPS === '1';
+// The desktop webview always sends an Origin. Only the app's own origins (plus any
+// listed here) may open sockets, so random web pages still can't.
+const ORIGINS = new Set(['tauri://localhost', 'http://tauri.localhost', 'https://tauri.localhost',
+  ...(E.HAWSERDESK_ORIGINS || '').split(',').map(s => s.trim()).filter(Boolean)]);
 const TURN = (E.HAWSERDESK_TURN || '').trim();
 const TURN_KEY = E.HAWSERDESK_TURN_KEY || '';
 const TURN_REALM = E.HAWSERDESK_TURN_REALM || 'hawserdesk';
@@ -660,7 +664,7 @@ server.on('upgrade', (req, socket, head) => {
   try {
     const host = hostOf(req);
     if (!HOSTS.includes(host) && !ADMIN.includes(host)) return reject();
-    if (req.headers.origin) return reject(); // apps send no Origin; browser pages always do
+    if (req.headers.origin && !ORIGINS.has(req.headers.origin)) return reject();
     const url = new URL(req.url, 'http://localhost');
     req.ip = ipOf(req);
     if (url.pathname === '/ws') {
