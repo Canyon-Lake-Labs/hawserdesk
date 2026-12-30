@@ -59,17 +59,31 @@ const isFull = () => document.body.classList.contains('full');
 
 // Host side of remote control. The screen we inject into is the primary one, so
 // only allow it when the shared picture has that screen's shape.
+// Which monitor is being shared cannot be read from the browser, so match by
+// shape and size, and let the host correct it when several screens look alike.
+type Screen = { width: number; height: number };
+async function chooseScreen(): Promise<number> {
+  const screens = await invoke<Screen[]>('list_screens');
+  const s = shared?.getVideoTracks()[0]?.getSettings() as MediaTrackSettings & { displaySurface?: string } | undefined;
+  if (!s?.width || !s.height || (s.displaySurface && s.displaySurface !== 'monitor')) throw new Error('To allow control, share a whole screen.');
+  const { width, height } = s;
+  const fits = screens.map((m, i) => ({ i, off: Math.abs(width / height - m.width / m.height), size: Math.abs(width - m.width) }))
+    .filter(m => m.off < 0.02).sort((a, b) => a.size - b.size);
+  if (!fits.length) throw new Error('To allow control, share a whole screen.');
+  const select = $<HTMLSelectElement>('control-screen');
+  const previous = select.value;
+  select.replaceChildren(...fits.map(m => new Option(`Control screen ${m.i + 1} (${screens[m.i].width}×${screens[m.i].height})`, String(m.i))));
+  if (fits.some(m => String(m.i) === previous)) select.value = previous;
+  select.hidden = fits.length < 2;
+  return Number(select.value);
+}
+
 async function hostControl(on: boolean): Promise<void> {
   const button = $('control-toggle');
   try {
     if (on) {
       if (!isTauri) throw new Error('Remote control needs the desktop app.');
-      const [w, h] = await invoke<[number, number]>('input_start');
-      const s = shared?.getVideoTracks()[0]?.getSettings() as MediaTrackSettings & { displaySurface?: string } | undefined;
-      if (!s?.width || !s.height || (s.displaySurface && s.displaySurface !== 'monitor') || Math.abs(s.width / s.height - w / h) > 0.02) {
-        await invoke('input_stop');
-        throw new Error('To allow control, share your whole main screen.');
-      }
+      await invoke('input_start', { screen: await chooseScreen() });
     } else if (isTauri) await invoke('input_stop');
   } catch (err) {
     on = false;
@@ -83,7 +97,32 @@ async function hostControl(on: boolean): Promise<void> {
 
 const remote = attachRemoteInput($('stage'), $<HTMLVideoElement>('screen'), e => session?.sendInput(e));
 
+let startedAt = 0, clock = 0, lockOnEnd = false;
+let recorder: MediaRecorder | null = null;
+
+function saveLink(name: string, data: Blob): void {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(data);
+  a.download = name;
+  a.textContent = `Save ${name}`;
+  logLine('').append(a);
+}
+const stamp = () => new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-');
+
+function stopRecording(): void {
+  if (recorder?.state === 'recording') recorder.stop();
+  recorder = null;
+  $('record').setAttribute('aria-pressed', 'false');
+  $('record').textContent = 'Record';
+}
+
 function reset(): void {
+  stopRecording();
+  clearInterval(clock);
+  $('recording').hidden = true;
+  $('control-screen').hidden = true;
+  if (lockOnEnd && isTauri) void invoke('lock_screen').catch(() => notice('Could not lock the screen.'));
+  lockOnEnd = false;
   remote.enable(false);
   if (isTauri) void invoke('input_stop');
   shared = null;
@@ -107,7 +146,7 @@ function askConsent(name: string): Promise<MediaStream | null> {
   return new Promise((resolve, reject) => {
     $('consent-yes').onclick = () => {
       // Must run directly in the click: screen capture requires a user gesture.
-      navigator.mediaDevices.getDisplayMedia({ video: true, audio: false })
+      navigator.mediaDevices.getDisplayMedia({ video: true, audio: input('share-sound').checked })
         .then(stream => { shared = stream; resolve(stream); }, () => reject(new Error('Screen sharing was cancelled or is not available.')));
       dialog.close();
     };
@@ -149,6 +188,15 @@ function start(role: Role, hostId: string, code: string): void {
       if (role === 'host') void hostControl(input('allow-control').checked);
       $('sharing').hidden = role !== 'host';
       if (role === 'helper') remember(hostId, name);
+      lockOnEnd = role === 'host' && input('lock-after').checked;
+      for (const id of ['shot', 'record']) $(id).hidden = role === 'host';
+      for (const id of ['type-clip', 'swap', 'sound']) $(id).hidden = true;
+      startedAt = Date.now();
+      $('timer').textContent = '0:00';
+      clock = window.setInterval(() => {
+        const t = Math.floor((Date.now() - startedAt) / 1000);
+        $('timer').textContent = `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`;
+      }, 1000);
       statsTimer = window.setInterval(async () => {
         const s = await session?.stats();
         if (s) $('stats').textContent = [s.path === 'relay' ? 'Relayed' : 'Direct', s.rttMs != null && `${s.rttMs} ms`, s.fps != null && `${s.fps} fps`].filter(Boolean).join(' · ');
@@ -157,7 +205,7 @@ function start(role: Role, hostId: string, code: string): void {
     input: event => { void invoke('input_event', { event }).catch(() => {}); },
     control: on => {
       remote.enable(on);
-      $('keys').hidden = !on;
+      for (const id of ['keys', 'type-clip', 'swap']) $(id).hidden = !on;
       logLine(on ? 'You can now control their computer. Click the screen to type.' : 'Remote control is off.', true);
       if (on) $('stage').focus();
     },
@@ -170,6 +218,9 @@ function start(role: Role, hostId: string, code: string): void {
     video: stream => {
       const video = $<HTMLVideoElement>('screen');
       video.srcObject = stream;
+      video.muted = true;
+      $('sound').hidden = !stream.getAudioTracks().length;
+      $('sound').textContent = 'Unmute';
       void video.play().catch(() => {});
     },
     chat: text => {
@@ -178,11 +229,11 @@ function start(role: Role, hostId: string, code: string): void {
     },
     file: (name, data) => {
       // Saved only when clicked; nothing lands on disk unasked.
-      const a = document.createElement('a');
-      a.href = URL.createObjectURL(data);
-      a.download = name;
-      a.textContent = `Save ${name}`;
-      logLine('').append(a);
+      saveLink(name, data);
+    },
+    recording: on => {
+      $('recording').hidden = !on;
+      logLine(on ? 'The helper started recording.' : 'The helper stopped recording.', true);
     },
     progress: text => { $('progress').textContent = text; },
     ended: reason => { reset(); notice(reason); },
@@ -281,6 +332,41 @@ $<HTMLSelectElement>('keys').onchange = e => {
   select.value = '';
   $('stage').focus();
 };
+$('control-screen').onchange = () => void hostControl(true);
+$('type-clip').onclick = () => void navigator.clipboard.readText().then(
+  text => { remote.type(text); logLine(`Typed ${Math.min(text.length, 5000)} characters`, true); },
+  () => logLine('Could not read the clipboard.', true));
+$('swap').onclick = () => {
+  const next = $('swap').getAttribute('aria-pressed') !== 'true';
+  $('swap').setAttribute('aria-pressed', String(next));
+  remote.swapModifiers(next);
+};
+$('sound').onclick = () => {
+  const video = $<HTMLVideoElement>('screen');
+  video.muted = !video.muted;
+  $('sound').textContent = video.muted ? 'Unmute' : 'Mute';
+};
+$('shot').onclick = () => {
+  const video = $<HTMLVideoElement>('screen');
+  if (!video.videoWidth) return;
+  const canvas = Object.assign(document.createElement('canvas'), { width: video.videoWidth, height: video.videoHeight });
+  canvas.getContext('2d')!.drawImage(video, 0, 0);
+  canvas.toBlob(blob => { if (blob) saveLink(`screenshot-${stamp()}.png`, blob); }, 'image/png');
+};
+$('record').onclick = () => {
+  if (recorder) { stopRecording(); session?.announceRecording(false); return; }
+  const stream = $<HTMLVideoElement>('screen').srcObject as MediaStream | null;
+  if (!stream || typeof MediaRecorder === 'undefined') { logLine('Recording is not available here.', true); return; }
+  const parts: Blob[] = [];
+  recorder = new MediaRecorder(stream);
+  recorder.ondataavailable = e => { if (e.data.size) parts.push(e.data); };
+  const type = recorder.mimeType;
+  recorder.onstop = () => saveLink(`session-${stamp()}.${type.includes('mp4') ? 'mp4' : 'webm'}`, new Blob(parts, { type }));
+  recorder.start(1000);
+  session?.announceRecording(true);
+  $('record').setAttribute('aria-pressed', 'true');
+  $('record').textContent = 'Stop recording';
+};
 $('clip').onclick = () => void navigator.clipboard.readText().then(
   text => logLine(text && session?.sendClipboard(text) ? 'Clipboard sent' : 'Nothing sent (empty or over 100,000 characters)', true),
   () => logLine('Could not read the clipboard.', true));
@@ -289,18 +375,31 @@ if (isTauri) void listen('kill-session', () => session?.close('Stopped with the 
 async function checkUpdate(quiet: boolean): Promise<void> {
   if (!isTauri) { if (!quiet) $('update-status').textContent = 'Updates apply to the desktop app.'; return; }
   try {
-    const result = await invoke<{ available: boolean; message: string }>('check_for_updates');
+    const result = await invoke<{ available: boolean; message: string; version: string | null; notes: string | null }>('check_for_updates');
     $('update-status').textContent = result.message;
     $('update-install').hidden = !result.available;
-    if (result.available) $('settings-open').textContent = 'Settings (update available)';
+    $('update-banner').hidden = !result.available;
+    $('update-banner').textContent = result.version ? `Update to ${result.version}` : 'Update';
   } catch (err) { $('update-status').textContent = String(err); }
 }
 $('update-check').onclick = () => void checkUpdate(false);
 $('update-install').onclick = () => {
   if (session) { $('update-status').textContent = 'End the current session first.'; return; }
   $('update-status').textContent = 'Downloading…';
-  invoke('install_update').catch(err => { $('update-status').textContent = String(err); });
+  $('update-install').setAttribute('disabled', '');
+  invoke('install_update').catch(err => {
+    $('update-status').textContent = String(err);
+    $('update-progress').hidden = true;
+    $('update-install').removeAttribute('disabled');
+  });
 };
+$('update-banner').onclick = () => $('settings-open').click();
+if (isTauri) void listen<[number, number | null]>('update-progress', ({ payload: [done, total] }) => {
+  const bar = $<HTMLProgressElement>('update-progress');
+  bar.hidden = false;
+  if (total) { bar.value = done / total * 100; $('update-status').textContent = `Downloading… ${Math.floor(bar.value)}%`; }
+});
+setInterval(() => void checkUpdate(true), 6 * 3600 * 1000);
 void checkUpdate(true);
 
 $('fullscreen').onclick = () => void setFullscreen(!isFull());
@@ -352,6 +451,14 @@ $('signout').onclick = () => void authTask(async () => {
 input('avatar').onchange = () => {
   const file = input('avatar').files?.[0];
   if (file) void authTask(async () => { await api('/api/auth/avatar', { method: 'POST', headers: { 'Content-Type': file.type }, body: file }); });
+};
+
+const dark = () => (document.documentElement.dataset.theme || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')) === 'dark';
+document.documentElement.dataset.theme = store.get('theme') || '';
+$('theme').onclick = () => {
+  const next = dark() ? 'light' : 'dark';
+  document.documentElement.dataset.theme = next;
+  store.set('theme', next);
 };
 
 drawRecent();

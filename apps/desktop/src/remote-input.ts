@@ -5,6 +5,7 @@ import type { InputMsg } from './net';
 
 export function attachRemoteInput(stage: HTMLElement, video: HTMLVideoElement, send: (e: InputMsg) => void) {
   let on = false;
+  let swap = false;
   let move: { x: number; y: number } | null = null;
   let wheel = 0, wheelX = 0;
   const keys = new Map<string, string>(); // physical code -> key sent on press
@@ -69,7 +70,8 @@ export function attachRemoteInput(stage: HTMLElement, video: HTMLVideoElement, s
     // The emergency shortcut always stays local.
     if (!on || (e.ctrlKey && e.altKey && e.shiftKey && e.code === 'KeyK')) return;
     e.preventDefault();
-    const key = keys.get(e.code) ?? e.key;
+    const swapped = swap && (e.key === 'Control' ? 'Meta' : e.key === 'Meta' ? 'Control' : '');
+    const key = keys.get(e.code) ?? (swapped || e.key);
     keys.set(e.code, key);
     send({ k: 'key', key, down: true });
   });
@@ -88,6 +90,8 @@ export function attachRemoteInput(stage: HTMLElement, video: HTMLVideoElement, s
       on = value;
       stage.classList.toggle('controlling', value);
     },
+    swapModifiers(value: boolean): void { release(); swap = value; },
+    type(text: string): void { if (on && text) send({ k: 'text', text: text.slice(0, 5000) }); },
     combo(names: string[]): void {
       if (!on) return;
       for (const key of names) send({ k: 'key', key, down: true });

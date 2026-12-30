@@ -11,7 +11,8 @@ export type InputMsg =
   | { k: 'move'; x: number; y: number }
   | { k: 'button'; b: number; down: boolean }
   | { k: 'wheel'; dx: number; dy: number }
-  | { k: 'key'; key: string; down: boolean };
+  | { k: 'key'; key: string; down: boolean }
+  | { k: 'text'; text: string };
 export type Quality = 'auto' | 'sharp' | 'smooth';
 export interface Stats { path: 'direct' | 'relay'; rttMs: number | null; fps: number | null; }
 export interface Events {
@@ -23,6 +24,8 @@ export interface Events {
   video?(stream: MediaStream): void;
   chat(text: string): void;
   clipboard(text: string): void;
+  /** Host only: the helper started or stopped recording. */
+  recording?(on: boolean): void;
   /** Host only: validated by the Rust side, delivered only while control is on. */
   input?(event: InputMsg): void;
   /** Helper only: the host switched control on or off. */
@@ -100,7 +103,8 @@ export class Session {
           if (this.done || this.sid !== m.sid) { stream?.getTracks().forEach(t => t.stop()); return; }
           if (!stream) { this.tx({ type: 'reject', sid: this.sid }); this.finish('You declined the request.'); return; }
           this.stream = stream;
-          stream.getVideoTracks()[0]?.addEventListener('ended', () => { if (this.stream === stream) this.close('Screen sharing stopped'); });
+          const first = stream.getVideoTracks()[0];
+          first?.addEventListener('ended', () => { if (this.stream?.getVideoTracks()[0] === first) this.close('Screen sharing stopped'); });
           this.tx({ type: 'accept', sid: this.sid });
         }).catch(err => this.fail(err));
         break;
@@ -217,6 +221,7 @@ export class Session {
       const m = JSON.parse(data);
       if (m.t === 'chat') { this.ev.chat(String(m.text).slice(0, 2000)); return; }
       if (m.t === 'clip') { this.ev.clipboard(String(m.text).slice(0, 100_000)); return; }
+      if (m.t === 'rec' && this.role === 'host') { this.ev.recording?.(m.on === true); return; }
       if (m.t === 'control' && this.role === 'helper') { this.ev.control?.(m.on === true); return; }
       if (m.t === 'quality' && this.role === 'host') { void this.setQuality(m.q).catch(() => {}); return; }
       if (m.t !== 'file') return;
@@ -244,6 +249,7 @@ export class Session {
     return true;
   }
   sendClipboard(text: string): boolean { return text.length <= 100_000 && this.send({ t: 'clip', text }); }
+  announceRecording(on: boolean): void { this.send({ t: 'rec', on }); }
   requestQuality(q: Quality): void { this.send({ t: 'quality', q }); }
   /** Host: switch remote control on or off and tell the helper. */
   setControl(on: boolean): void { this.controlOn = on; this.send({ t: 'control', on }); }
@@ -272,9 +278,12 @@ export class Session {
     const sender = this.pc?.getSenders().find(s => s.track?.kind === 'video');
     if (!sender || !track) { stream.getTracks().forEach(t => t.stop()); return; }
     await sender.replaceTrack(track);
-    this.stream?.getTracks().forEach(t => t.stop());
-    this.stream = stream;
-    track.addEventListener('ended', () => { if (this.stream === stream) this.close('Screen sharing stopped'); });
+    // Keep the original sound track: only the picture changes.
+    const sound = this.stream?.getAudioTracks() ?? [];
+    this.stream?.getVideoTracks().forEach(t => t.stop());
+    stream.getAudioTracks().forEach(t => t.stop());
+    this.stream = new MediaStream([track, ...sound]);
+    track.addEventListener('ended', () => { if (this.stream?.getVideoTracks()[0] === track) this.close('Screen sharing stopped'); });
   }
 
   async sendFile(file: File): Promise<void> {

@@ -12,9 +12,14 @@ import WebSocket from 'ws';
 const here = path.dirname(fileURLToPath(import.meta.url));
 const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'hawserdesk-srv-'));
 const PORT = 19490;
+let sourceUp = true;
+const source = http.createServer((req, res) => { res.statusCode = sourceUp ? 200 : 500; res.end(JSON.stringify({ version: '9.9.9', platforms: {} })); });
+await new Promise(r => source.listen(19491, '127.0.0.1', r));
+test.after(() => source.close());
 const env = {
   ...process.env,
   HAWSERDESK_PORT: String(PORT),
+  HAWSERDESK_UPDATE_SOURCE: 'http://127.0.0.1:19491/latest.json',
   HAWSERDESK_DATA: dataDir,
   HAWSERDESK_HOSTS: '127.0.0.1',
   HAWSERDESK_ADMIN_HOSTS: 'admin.test',
@@ -196,4 +201,10 @@ test('online errors and host rejection', async () => {
   const dup = new Client();
   assert.equal((await dup.hello({ role: 'host', id: '223456789', name: 'Dup' })).code, 'id_in_use');
   host.close(); helper.close(); dup.close();
+});
+
+test('update manifest is mirrored and kept when the source fails', async () => {
+  assert.equal((await request('/updates/latest.json')).json.version, '9.9.9');
+  sourceUp = false;
+  assert.equal((await request('/updates/latest.json')).json.version, '9.9.9');
 });

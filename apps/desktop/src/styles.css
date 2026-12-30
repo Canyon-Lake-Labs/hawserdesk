@@ -1,23 +1,27 @@
 /* SPDX-License-Identifier: LicenseRef-CLL-RCP-NET-A3C-1.0 */
 :root {
-  color-scheme: dark;
-  --surface: rgb(32 44 62 / .55);
-  --line: rgb(190 215 245 / .18);
-  --ink: #edf2f9;
-  --mute: #a7b4c6;
-  --accent: #7cc4ee;
-  --on-accent: #07131f;
-  --danger: #ff9a92;
+  color-scheme: light dark;
+  --bg: light-dark(#fff, #000);
+  --surface: light-dark(#fff, #0c0c0c);
+  --fill: light-dark(#f5f5f5, #161616);
+  --line: light-dark(#e4e4e4, #262626);
+  --ink: light-dark(#111, #f2f2f2);
+  --mute: light-dark(#666, #999);
+  --accent: light-dark(#111, #f2f2f2);
+  --on-accent: light-dark(#fff, #000);
+  --danger: light-dark(#b3261e, #ff8a80);
   font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif;
 }
+:root[data-theme=light] { color-scheme: light; }
+:root[data-theme=dark] { color-scheme: dark; }
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
-body { margin: 0; height: 100vh; display: flex; flex-direction: column; background: #0d1422 url('./backdrop.svg') center / cover fixed; color: var(--ink); }
+body { margin: 0; height: 100vh; display: flex; flex-direction: column; background: var(--bg); color: var(--ink); }
 h2 { font-size: 17px; margin: 0 0 4px; }
 h3 { font-size: 14px; margin: 24px 0 8px; border-top: 1px solid var(--line); padding-top: 16px; }
 .hint { color: var(--mute); font-size: 13px; font-weight: 400; margin: 4px 0; }
 header, .bar { display: flex; align-items: center; gap: 12px; padding: 8px 16px; border-bottom: 1px solid var(--line); background: var(--surface); }
-header button { margin-left: auto; }
+header strong { margin-right: auto; }
 button, input, .filepick { font: inherit; color: inherit; border: 1px solid var(--line); border-radius: 6px; padding: 7px 12px; background: var(--surface); }
 button, .filepick { cursor: pointer; }
 button:hover:not(:disabled), .filepick:hover { border-color: var(--mute); }
@@ -70,20 +74,31 @@ select { font: inherit; color: inherit; background: #22304a; border: 1px solid v
 .stage.controlling { cursor: crosshair; touch-action: none; }
 button[aria-pressed=true]#control-toggle { border-color: #e8b100; color: #ffd257; }
 
-/* Glass: translucent fill, blur, and a lit top edge. */
+select { font: inherit; color: inherit; background: var(--fill); border: 1px solid var(--line); border-radius: 9px; padding: 7px 8px; }
+.bar { flex-wrap: wrap; gap: 8px; }
+.bar button, .bar select { padding: 5px 10px; font-size: 13px; }
+.check.tight { margin-top: 8px; }
+.stage.controlling { cursor: crosshair; touch-action: none; }
+button[aria-pressed=true] { border-color: var(--ink); }
+.rec { color: var(--danger); }
+progress { width: 100%; margin-top: 8px; accent-color: var(--ink); }
+
+/* A little glass on the raised surfaces only. */
 header, #home section, aside, .bar, dialog {
-  background: var(--surface);
-  -webkit-backdrop-filter: blur(22px) saturate(1.4);
-  backdrop-filter: blur(22px) saturate(1.4);
-  box-shadow: inset 0 1px 0 rgb(255 255 255 / .12), 0 14px 40px rgb(0 0 0 / .28);
+  background: color-mix(in srgb, var(--surface) 72%, transparent);
+  -webkit-backdrop-filter: blur(18px);
+  backdrop-filter: blur(18px);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  box-shadow: inset 0 1px 0 light-dark(#fff, rgb(255 255 255 / .09)), 0 6px 24px light-dark(rgb(0 0 0 / .07), transparent);
 }
-header { margin: 12px 12px 0; border: 1px solid var(--line); border-radius: 14px; padding: 10px 14px; }
-#home section { border-radius: 16px; padding: 24px; }
-button, input, .filepick { background: rgb(255 255 255 / .07); border-radius: 9px; }
+header { margin: 12px 12px 0; padding: 8px 12px; }
+#home section { padding: 24px; }
+button, input, .filepick { background: var(--fill); border-radius: 9px; }
 button.primary { background: var(--accent); }
-dialog { background: rgb(30 41 58 / .92); border-radius: 16px; }
+button.quiet { background: transparent; }
+dialog { background: var(--surface); }
 #session { gap: 10px; padding: 12px; }
-.bar, aside { border: 1px solid var(--line); border-radius: 14px; }
 .stage { border-radius: 10px; overflow: auto; }
 .stage.actual video { width: auto; height: auto; max-width: none; object-fit: none; }
 .stage.actual { place-items: safe center; }
@@ -93,4 +108,3 @@ body.full header { display: none; }
 body.full #session { padding: 6px; gap: 6px; }
 #session.no-chat { grid-template-columns: minmax(0, 1fr); }
 #session.no-chat aside { display: none; }
-@media (prefers-reduced-transparency: reduce) { :root { --surface: #1d2838; } }

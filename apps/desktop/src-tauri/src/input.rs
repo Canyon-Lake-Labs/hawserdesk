@@ -7,23 +7,37 @@
 //! All of this runs on the main thread (synchronous commands), which macOS
 //! requires and which avoids needing `Enigo: Send`.
 
-use enigo::{Axis, Button, Coordinate, Direction, Enigo, Key, Keyboard, Mouse, Settings};
-use serde::Deserialize;
+#[cfg(not(windows))]
+use enigo::Coordinate;
+use enigo::{Axis, Button, Direction, Enigo, Key, Keyboard, Mouse, Settings};
+use serde::{Deserialize, Serialize};
 use std::cell::RefCell;
 
 #[derive(Debug, Deserialize)]
 #[serde(tag = "k", rename_all = "lowercase")]
 pub enum InputEvent {
-    /// Position as a fraction (0..=1) of the primary screen.
+    /// Position as a fraction (0..=1) of the shared screen.
     Move { x: f64, y: f64 },
     Button { b: u8, down: bool },
     Wheel { dx: i32, dy: i32 },
     /// A DOM `KeyboardEvent.key` value.
     Key { key: String, down: bool },
+    /// Type a string as keystrokes (for fields that refuse paste).
+    Text { text: String },
+}
+
+/// One monitor, in the coordinate space the pointer is positioned in.
+#[derive(Clone, Copy, Debug, Serialize)]
+pub struct Screen {
+    pub x: i32,
+    pub y: i32,
+    pub width: i32,
+    pub height: i32,
 }
 
 struct Control {
     enigo: Enigo,
+    screen: Screen,
     keys: Vec<Key>,
     buttons: Vec<Button>,
 }
@@ -90,15 +104,61 @@ fn map_key(name: &str) -> Option<Key> {
             Key::Unicode(c.to_lowercase().next().unwrap_or(c))
         }
     })
+}/// Monitors in the order the OS reports them.
+#[tauri::command]
+pub fn list_screens(app: tauri::AppHandle) -> Result<Vec<Screen>, String> {
+    let monitors = app.available_monitors().map_err(|e| e.to_string())?;
+    Ok(monitors
+        .iter()
+        .map(|m| {
+            // macOS positions the pointer in points, the others in pixels.
+            let scale = if cfg!(target_os = "macos") { m.scale_factor() } else { 1.0 };
+            let (p, s) = (m.position(), m.size());
+            Screen {
+                x: (f64::from(p.x) / scale).round() as i32,
+                y: (f64::from(p.y) / scale).round() as i32,
+                width: (f64::from(s.width) / scale).round() as i32,
+                height: (f64::from(s.height) / scale).round() as i32,
+            }
+        })
+        .collect())
 }
 
-/// Enable injection. Returns the primary screen size.
+/// Enable injection on one monitor (an index into `list_screens`).
 #[tauri::command]
-pub fn input_start() -> Result<(i32, i32), String> {
+pub fn input_start(app: tauri::AppHandle, screen: usize) -> Result<(), String> {
+    let screen = *list_screens(app)?.get(screen).ok_or("that screen no longer exists")?;
     let enigo = Enigo::new(&Settings::default()).map_err(|e| format!("Cannot control this computer: {e}"))?;
-    let size = enigo.main_display().map_err(|e| e.to_string())?;
-    CONTROL.with(|c| *c.borrow_mut() = Some(Control { enigo, keys: Vec::new(), buttons: Vec::new() }));
-    Ok(size)
+    CONTROL.with(|c| *c.borrow_mut() = Some(Control { enigo, screen, keys: Vec::new(), buttons: Vec::new() }));
+    Ok(())
+}
+
+// enigo's absolute move on Windows only reaches the primary monitor.
+#[cfg(windows)]
+fn place_pointer(_enigo: &mut Enigo, x: i32, y: i32) -> Result<(), String> {
+    // SAFETY: SetCursorPos takes two integers and has no memory preconditions.
+    if unsafe { windows_sys::Win32::UI::WindowsAndMessaging::SetCursorPos(x, y) } == 0 {
+        return Err("could not move the pointer".into());
+    }
+    Ok(())
+}
+
+#[cfg(not(windows))]
+fn place_pointer(enigo: &mut Enigo, x: i32, y: i32) -> Result<(), String> {
+    enigo.move_mouse(x, y, Coordinate::Abs).map_err(|e| e.to_string())
+}
+
+/// Lock the desktop, used when the host asked for it at session end.
+#[tauri::command]
+pub fn lock_screen() -> Result<(), String> {
+    let (program, args): (&str, &[&str]) = if cfg!(windows) {
+        ("rundll32.exe", &["user32.dll,LockWorkStation"])
+    } else if cfg!(target_os = "macos") {
+        ("pmset", &["displaysleepnow"])
+    } else {
+        ("loginctl", &["lock-session"])
+    };
+    std::process::Command::new(program).args(args).spawn().map(|_| ()).map_err(|e| e.to_string())
 }
 
 #[tauri::command]
@@ -113,10 +173,10 @@ pub fn input_event(event: InputEvent) -> Result<(), String> {
         let control = slot.as_mut().ok_or("remote control is off")?;
         let result = match event {
             InputEvent::Move { x, y } => {
-                let (w, h) = control.enigo.main_display().map_err(|e| e.to_string())?;
-                let px = (x.clamp(0.0, 1.0) * f64::from(w - 1)).round() as i32;
-                let py = (y.clamp(0.0, 1.0) * f64::from(h - 1)).round() as i32;
-                control.enigo.move_mouse(px, py, Coordinate::Abs)
+                let s = control.screen;
+                let px = s.x + (x.clamp(0.0, 1.0) * f64::from(s.width - 1)).round() as i32;
+                let py = s.y + (y.clamp(0.0, 1.0) * f64::from(s.height - 1)).round() as i32;
+                return place_pointer(&mut control.enigo, px, py);
             }
             InputEvent::Button { b, down } => {
                 let button = match b {
@@ -139,6 +199,10 @@ pub fn input_event(event: InputEvent) -> Result<(), String> {
                     control.enigo.scroll(dx.clamp(-10, 10), Axis::Horizontal).map_err(|e| e.to_string())?;
                 }
                 Ok(())
+            }
+            InputEvent::Text { text } => {
+                let text: String = text.chars().filter(|c| !c.is_control() || matches!(c, '\n' | '\t')).take(5000).collect();
+                control.enigo.text(&text)
             }
             InputEvent::Key { key, down } => {
                 let Some(key) = map_key(&key) else { return Ok(()) };

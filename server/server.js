@@ -35,6 +35,9 @@ const TURN_KEY = E.HAWSERDESK_TURN_KEY || '';
 const TURN_REALM = E.HAWSERDESK_TURN_REALM || 'hawserdesk';
 const TURN_TTL = Math.max(60, +(E.HAWSERDESK_TURN_TTL || 3600));
 const DAY = 86400;
+// Update manifest mirror. Installers are signed, so clients verify whatever this returns.
+const UPDATE_SOURCE = E.HAWSERDESK_UPDATE_SOURCE || 'https://github.com/Canyon-Lake-Labs/hawserdesk/releases/latest/download/latest.json';
+const UPDATE_TTL = 600000;
 // RCP-NET source-offer metadata for self-hosters (Corresponding Source offer).
 const SOURCE_REPO_URL = (E.SOURCE_REPO_URL || 'https://github.com/Canyon-Lake-Labs/hawserdesk').replace(/\/+$/, '');
 const SOURCE_TARBALL_URL = (E.SOURCE_TARBALL_URL || `${SOURCE_REPO_URL}/archive/refs/heads/main.tar.gz`).trim();
@@ -554,6 +557,28 @@ relayWss.on('connection', (ws, req, ticketInfo) => {
   upstream.on('error', end);
 });
 
+// ---- update manifest: fetched from the release, cached, served stale if the source is down
+let manifest = { body: null, checked: 0, pending: null };
+async function refreshManifest() {
+  try {
+    const res = await fetch(UPDATE_SOURCE, { signal: AbortSignal.timeout(8000) });
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    const raw = await res.text();
+    const parsed = JSON.parse(raw);
+    if (raw.length > 65536 || typeof parsed.version !== 'string' || !parsed.platforms) throw new Error('not an update manifest');
+    manifest.body = parsed;
+  } catch (err) {
+    log('update manifest unavailable', err.message);
+  }
+  manifest.checked = nowMs();
+  manifest.pending = null;
+}
+async function updateManifest() {
+  if (nowMs() - manifest.checked > (manifest.body ? UPDATE_TTL : 30000)) manifest.pending ||= refreshManifest();
+  if (manifest.pending) await manifest.pending;
+  return manifest.body;
+}
+
 // ---- HTTP status/config server
 const TYPES = {
   '.html': 'text/html; charset=utf-8',
@@ -610,6 +635,10 @@ const server = http.createServer({ requestTimeout: 30000, headersTimeout: 10000 
         uptime: now() - started, peers: peers.size, sessions: sessions.size,
         relayEnabled: Boolean(TURN), sessionsAccepted: stat('sessions_accepted'), accounts: stat('accounts_registered'),
       });
+    }
+    if (p === '/updates/latest.json') {
+      const body = await updateManifest();
+      return body ? json(res, 200, body) : json(res, 503, { error: 'no_manifest', text: 'No update information yet.' });
     }
     if (p === '/api/config') {
       return json(res, 200, {

@@ -35,6 +35,8 @@ pub fn run() {
         .manage(AppState::new())
         .invoke_handler(tauri::generate_handler![
             input::input_start,
+            input::list_screens,
+            input::lock_screen,
             input::input_stop,
             input::input_event,
             commands::get_bootstrap,

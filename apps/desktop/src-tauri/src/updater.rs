@@ -57,9 +57,11 @@ pub async fn install(app: &AppHandle) -> Result<String, String> {
         .ok_or_else(|| "HawserDesk is already up to date.".to_string())?;
     let version = update.version.clone();
     let app_handle = app.clone();
+    let mut downloaded = 0usize;
     update
         .download_and_install(
-            move |downloaded, total| {
+            move |chunk, total| {
+                downloaded += chunk;
                 let _ = app_handle.emit("update-progress", (downloaded, total));
             },
             || {},
