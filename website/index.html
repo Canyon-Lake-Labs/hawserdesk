@@ -4,274 +4,141 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <meta name="color-scheme" content="dark" />
-  <title>HawserDesk — Consent-first encrypted remote help</title>
-  <meta name="description" content="HawserDesk is consent-first, end-to-end encrypted remote help built with Rust + Tauri 2. Self-host the rendezvous server, verify every session, and stay in control." />
-  <meta property="og:title" content="HawserDesk — Consent-first encrypted remote help" />
-  <meta property="og:description" content="Rust + Tauri 2 remote help with CPace pairing, WebRTC encryption, no accounts, and a compact self-hosted server." />
-  <meta property="og:type" content="website" />
+  <title>HawserDesk — Encrypted remote help</title>
+  <meta name="description" content="HawserDesk is consent-first, end-to-end encrypted remote help for Windows and Linux, built with Rust and Tauri 2. Self-host the rendezvous server or run your own fork." />
   <link rel="icon" href="./favicon.svg" type="image/svg+xml" />
   <link rel="stylesheet" href="./styles.css" />
 </head>
 <body>
-  <a class="skip-link" href="#main">Skip to content</a>
-
-  <div class="ambient" aria-hidden="true">
-    <div class="orb orb-a"></div>
-    <div class="orb orb-b"></div>
-    <div class="grid-mask"></div>
-  </div>
-
-  <header class="site-header" id="top">
-    <div class="container nav-shell">
-      <a class="brand" href="#top" aria-label="HawserDesk home">
-        <span class="brand-mark" aria-hidden="true"><img src="./logo.svg" alt="" /></span>
+  <header class="site-header">
+    <div class="wrap header-inner">
+      <a class="brand" href="#top">
+        <img src="./logo.svg" alt="" width="28" height="28" />
         <span>HawserDesk</span>
       </a>
-
-      <button class="nav-toggle" id="nav-toggle" aria-label="Toggle navigation" aria-expanded="false">
-        <span></span><span></span>
-      </button>
-
-      <nav class="site-nav" id="site-nav" aria-label="Main navigation">
+      <button class="nav-toggle" id="nav-toggle" aria-label="Toggle navigation" aria-expanded="false">Menu</button>
+      <nav class="nav" id="site-nav" aria-label="Main">
         <a href="#features">Features</a>
         <a href="#security">Security</a>
         <a href="#self-host">Self-host</a>
-        <a href="#download">Download</a>
-        <a class="nav-cta" href="https://github.com/Canyon-Lake-Labs/hawserdesk" target="_blank" rel="noreferrer">GitHub <span aria-hidden="true">↗</span></a>
+        <a href="#build">Build</a>
+        <a href="https://github.com/Canyon-Lake-Labs/hawserdesk" target="_blank" rel="noreferrer">GitHub</a>
       </nav>
     </div>
   </header>
 
-  <main id="main">
+  <main id="top">
     <section class="hero">
-      <div class="container hero-grid">
-        <div class="hero-copy">
-          <div class="badge reveal"><span class="pulse"></span> Rust + Tauri 2 · E2EE · Open source</div>
-          <h1 class="reveal">Remote help that <span class="gradient-text">asks first.</span></h1>
-          <p class="hero-lede reveal">HawserDesk is a consent-first, end-to-end encrypted remote-help desktop app. Pair with a short code, approve every request, and keep the server out of your session.</p>
-          <div class="hero-actions reveal">
-            <a class="btn btn-primary" href="https://github.com/Canyon-Lake-Labs/hawserdesk" target="_blank" rel="noreferrer">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M9 19c-5 1.5-5-2.5-7-3m14 6v-3.87a3.37 3.37 0 0 0-.94-2.61c3.14-.35 6.44-1.54 6.44-7A5.44 5.44 0 0 0 20 4.77 5.07 5.07 0 0 0 19.91 1S18.73.65 16 2.48a13.38 13.38 0 0 0-7 0C6.27.65 5.09 1 5.09 1A5.07 5.07 0 0 0 5 4.77 5.44 5.44 0 0 0 3.5 8.55c0 5.42 3.3 6.61 6.44 7A3.37 3.37 0 0 0 9 18.13V22"/></svg>
-              View source
-            </a>
-            <a class="btn btn-ghost" href="#self-host">Self-host the server</a>
-          </div>
-          <dl class="hero-stats reveal">
-            <div><dt>Signaling</dt><dd>CPace PAKE</dd></div>
-            <div><dt>Transport</dt><dd>WebRTC DTLS-SRTP</dd></div>
-            <div><dt>Accounts</dt><dd>Optional / none</dd></div>
-          </dl>
+      <div class="wrap">
+        <p class="kicker">Rust + Tauri 2 · Windows and Linux</p>
+        <h1>Encrypted remote help without the lock-in.</h1>
+        <p class="lede">HawserDesk lets someone you trust view and control your screen with your explicit approval. Sessions are end-to-end encrypted, there are no mandatory accounts, and you can self-host the server.</p>
+        <div class="actions">
+          <a class="button primary" href="https://github.com/Canyon-Lake-Labs/hawserdesk" target="_blank" rel="noreferrer">View source</a>
+          <a class="button" href="#self-host">Self-host the server</a>
         </div>
-
-        <div class="hero-visual reveal" aria-label="HawserDesk app preview">
-          <div class="app-window">
-            <div class="app-chrome">
-              <div class="traffic"><span></span><span></span><span></span></div>
-              <div class="app-title">HawserDesk</div>
-              <div class="app-chip">Direct P2P · 11 ms</div>
-            </div>
-            <div class="app-body">
-              <aside class="app-side">
-                <div class="side-brand"><span class="mini-mark">H</span><div><strong>HawserDesk</strong><small>Encrypted remote help</small></div></div>
-                <div class="side-item active"><span class="dot"></span> Connect</div>
-                <div class="side-item"><span class="dot"></span> Host</div>
-                <div class="side-item"><span class="dot"></span> Active session</div>
-                <div class="side-spacer"></div>
-                <div class="server-mini"><small>Rendezvous server</small><span>self-hosted.local</span></div>
-              </aside>
-              <div class="app-main">
-                <div class="app-head"><div><small>CONNECT TO A HOST</small><h3>Pairing code</h3></div><span class="status-pill"><i></i> Encrypted</span></div>
-                <div class="pair-card">
-                  <label>Host pairing code</label>
-                  <div class="pair-input"><span>H7K2-9QMX</span><b>Connect</b></div>
-                  <p>The code never reaches the signaling server.</p>
-                </div>
-                <div class="mini-grid">
-                  <div class="mini-card"><small>SESSION</small><strong>Allowed</strong><span>Host approved explicitly</span></div>
-                  <div class="mini-card"><small>PATH</small><strong>Direct P2P</strong><span>3 ICE candidates · 60 fps</span></div>
-                </div>
-                <div class="stage-preview">
-                  <div class="stage-top"><span>LIVE · Studio PC</span><span>Monitor 1 · Fit</span></div>
-                  <div class="stage-wave"></div>
-                  <div class="stage-dock">
-                    <span>Input locked</span><span>Diagnostics</span><span>Chat</span><span>Transfers</span><span class="end">Disconnect</span>
-                  </div>
-                </div>
-              </div>
-            </div>
-          </div>
-          <div class="float-card float-a">
-            <span class="float-icon">✓</span>
-            <div><strong>Consent granted</strong><small>Explicit Allow / Deny</small></div>
-          </div>
-          <div class="float-card float-b">
-            <span class="float-icon">⌁</span>
-            <div><strong>CPace verified</strong><small>Zero code exposure</small></div>
-          </div>
-        </div>
-      </div>
-    </section>
-
-    <section class="logo-strip">
-      <div class="container">
-        <span>Built for</span>
-        <strong>Windows</strong><strong>macOS</strong><strong>Linux</strong>
-        <span class="divider"></span>
-        <strong>Self-hosted</strong><strong>No telemetry</strong><strong>No invite walls</strong>
       </div>
     </section>
 
     <section class="section" id="features">
-      <div class="container">
-        <div class="section-head reveal">
-          <span class="eyebrow">Built for real support sessions</span>
-          <h2>Everything you need. Nothing that locks you in.</h2>
-          <p>Fast enough for quick help, transparent enough to trust with a whole desktop.</p>
-        </div>
-        <div class="feature-grid">
-          <article class="feature-card reveal">
-            <span class="feature-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg></span>
-            <h3>Instant pair flow</h3>
-            <p>Share a 9-digit ID and 8-character code or QR. CPace authenticates the session without ever sending the code to the server.</p>
-          </article>
-          <article class="feature-card reveal">
-            <span class="feature-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></svg></span>
-            <h3>Consent before control</h3>
-            <p>Every incoming request shows Allow or Deny. Per-session permissions gate view, input, clipboard, files, and audio. Clipboard stays off by default.</p>
-          </article>
-          <article class="feature-card reveal">
-            <span class="feature-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg></span>
-            <h3>Low-latency stage</h3>
-            <p>Direct P2P WebRTC with optional TURN relay, multi-monitor switching, fit / 1:1 / scaled viewports, and relative mouse mapping for games.</p>
-          </article>
-          <article class="feature-card reveal">
-            <span class="feature-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M4 20h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7l-2-2H4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2z"/></svg></span>
+      <div class="wrap">
+        <h2>Features</h2>
+        <div class="grid-list">
+          <div class="item">
+            <h3>Short-code pairing</h3>
+            <p>Share a 9-digit ID and 8-character code or QR code. The code never reaches the signaling server.</p>
+          </div>
+          <div class="item">
+            <h3>Explicit consent</h3>
+            <p>Every incoming request must be allowed by the host. View, input, clipboard, files, and audio are separate per-session permissions.</p>
+          </div>
+          <div class="item">
+            <h3>Direct or relayed transport</h3>
+            <p>WebRTC connects peers directly when possible. An optional TURN-over-WebSocket relay forwards encrypted bytes when a direct path is unavailable.</p>
+          </div>
+          <div class="item">
             <h3>Resumable transfers</h3>
-            <p>Chunked file and folder transfers with SHA-256 verification per chunk, pause/resume state, and configurable bandwidth caps.</p>
-          </article>
-          <article class="feature-card reveal">
-            <span class="feature-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M3 12h4l3-8 4 16 3-8h4"/></svg></span>
-            <h3>Honest diagnostics</h3>
-            <p>See ICE candidate path, RTT, FPS, frame drops, and coturn reachability. Export a sanitized bundle with secrets and tokens scrubbed.</p>
-          </article>
-          <article class="feature-card reveal">
-            <span class="feature-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M4 17V7a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z"/><path d="M8 12h8M12 8v8"/></svg></span>
-            <h3>Self-host or go direct</h3>
-            <p>Point the app at any compatible server. Optional LAN/mDNS discovery finds peers on your subnet without touching a public service.</p>
-          </article>
+            <p>Chunked file and folder transfers verify every chunk with SHA-256, support pause/resume, and respect a bandwidth cap.</p>
+          </div>
+          <div class="item">
+            <h3>Multi-monitor controls</h3>
+            <p>Choose a display, switch between fit, 1:1, and scaled views, and use absolute or relative mouse mapping.</p>
+          </div>
+          <div class="item">
+            <h3>Opt-in recording</h3>
+            <p>Local recording is off by default. When enabled it requires explicit consent and shows a visible watermarked indicator.</p>
+          </div>
+          <div class="item">
+            <h3>LAN discovery</h3>
+            <p>Optional mDNS discovery finds other HawserDesk hosts on the same subnet without using a public signaling server.</p>
+          </div>
+          <div class="item">
+            <h3>Diagnostics and CLI</h3>
+            <p>Export sanitized connection diagnostics or test pairing codes, signaling, config, and relay tickets from the headless CLI.</p>
+          </div>
         </div>
       </div>
     </section>
 
-    <section class="section section-alt" id="security">
-      <div class="container split-grid">
-        <div class="reveal">
-          <span class="eyebrow">Security model</span>
-          <h2>The server routes. It never watches.</h2>
-          <p class="section-lede">The pairing code is never sent to signaling. CPace derives a shared secret locally, then WebRTC DTLS-SRTP and data channels carry screen video, input, clipboard, chat, and files end to end.</p>
-          <ul class="check-list">
-            <li><span>01</span><div><strong>CPace PAKE handshake</strong><small>Short code + session ID derive a local Ristretto255 generator. The server only relays opaque shares and confirmation tags.</small></div></li>
-            <li><span>02</span><div><strong>Opaque relay door</strong><small>Optional /relay forwards encrypted bytes over WebSocket to coturn. The relay can drop packets, but cannot read them.</small></div></li>
-            <li><span>03</span><div><strong>Visible session control</strong><small>Yellow host capture border, always-visible session bar, explicit permissions, and Ctrl + Alt + Shift + K emergency disconnect.</small></div></li>
-            <li><span>04</span><div><strong>Honest UAC boundary</strong><small>Standard-user builds run asInvoker. They cannot answer UAC prompts or control elevated windows without an explicit elevated launch.</small></div></li>
+    <section class="section" id="security">
+      <div class="wrap">
+        <h2>Security</h2>
+        <div class="prose">
+          <ul class="plain-list">
+            <li><strong>Pairing code stays local.</strong> Both peers use CPace over Ristretto255 to derive a shared key from the code and session ID. Only public shares and confirmation tags go through signaling.</li>
+            <li><strong>Session content is end-to-end encrypted.</strong> WebRTC DTLS-SRTP and data channels carry screen video, input, clipboard, chat, and files. A relay only sees encrypted bytes.</li>
+            <li><strong>The host is always in control.</strong> A persistent yellow border and session bar are visible while connected. Clipboard sync is off by default, and <code>Ctrl+Alt+Shift+K</code> disconnects immediately.</li>
+            <li><strong>Runs as a normal user.</strong> Standard installs do not request administrator rights. Like any normal Windows app, controlling an elevated window requires launching HawserDesk as administrator yourself.</li>
+            <li><strong>No telemetry or account wall.</strong> Custom servers work from Settings. No invite wall, forced official server, or hidden background agent.</li>
           </ul>
-        </div>
-        <div class="terminal-card reveal" aria-label="Server configuration example">
-          <div class="terminal-bar"><span></span><span></span><span></span><small>server.config</small></div>
-          <pre><code><span class="c-dim"># HawserDesk rendezvous server</span>
-<span class="c-key">HAWSERDESK_PORT</span>=21114
-<span class="c-key">HAWSERDESK_BIND</span>=127.0.0.1
-<span class="c-key">HAWSERDESK_HOSTS</span>=help.example.com
-
-<span class="c-dim"># optional TURN relay</span>
-<span class="c-key">HAWSERDESK_TURN</span>=203.0.113.10:3478
-<span class="c-key">HAWSERDESK_TURN_KEY</span>=<span class="c-str">••••••••••••</span>
-
-<span class="c-dim"># RCP-NET source offer</span>
-<span class="c-key">SOURCE_REPO_URL</span>=https://example.com/fork
-<span class="c-key">SOURCE_TARBALL_URL</span>=https://example.com/fork.tar.gz</code></pre>
+          <p class="note">License: <a href="https://github.com/Canyon-Lake-Labs/hawserdesk/blob/main/LICENSE" target="_blank" rel="noreferrer">CLL-RCP-NET-A3C-1.0</a>. Third-party dependencies keep their own licenses. HawserDesk is a separate successor to Towline and is not affiliated with RustDesk or AnyDesk.</p>
         </div>
       </div>
     </section>
 
     <section class="section" id="self-host">
-      <div class="container">
-        <div class="section-head reveal">
-          <span class="eyebrow">Own your infrastructure</span>
-          <h2>A compact server you can read in one sitting.</h2>
-          <p>Single-process Node.js 22+ rendezvous server with WebSocket signaling, optional TURN-over-WebSocket relay, SQLite stats, and a minimal status page. No account system required.</p>
-        </div>
-        <div class="steps">
-          <article class="step-card reveal">
-            <span class="step-num">01</span>
-            <h3>Start the server</h3>
-            <p>Run locally or with Docker Compose. Configure hostnames and optional coturn credentials via environment variables.</p>
-            <div class="code-line"><code>node --env-file=.env server/server.js</code><button class="copy-btn" data-copy="node --env-file=.env server/server.js">Copy</button></div>
-          </article>
-          <article class="step-card reveal">
-            <span class="step-num">02</span>
-            <h3>Terminate TLS</h3>
-            <p>Put Caddy or nginx in front, proxy WebSockets for /ws and /relay, and set HAWSERDESK_HTTPS=1.</p>
-            <div class="code-line"><code>docker compose -f deploy/docker-compose.yml up -d --build</code><button class="copy-btn" data-copy="docker compose -f deploy/docker-compose.yml up -d --build">Copy</button></div>
-          </article>
-          <article class="step-card reveal">
-            <span class="step-num">03</span>
-            <h3>Point the app</h3>
-            <p>Open Settings → Rendezvous server URL and enter your origin. Self-hosted and custom servers work out of the box.</p>
-            <div class="code-line"><code>curl https://help.example.com/api/config</code><button class="copy-btn" data-copy="curl https://help.example.com/api/config">Copy</button></div>
-          </article>
-        </div>
-        <div class="rcp-banner reveal">
-          <div>
-            <strong>RCP-NET source-offer helper built in.</strong>
-            <p>Set <code>SOURCE_REPO_URL</code> and <code>SOURCE_TARBALL_URL</code> and the server surfaces them on <code>/api/config</code> and the status page for network users.</p>
-          </div>
-          <a class="btn btn-ghost" href="https://github.com/Canyon-Lake-Labs/hawserdesk/tree/main/server" target="_blank" rel="noreferrer">Inspect server source</a>
-        </div>
+      <div class="wrap">
+        <h2>Self-host</h2>
+        <p class="lede small">The server is one Node.js 22+ process with WebSocket signaling, an optional relay door, SQLite stats, and a small status page.</p>
+        <pre><code><span class="comment"># 1. Configure</span>
+cp .env.example .env
+
+<span class="comment"># 2. Run</span>
+node --env-file=.env server/server.js
+
+<span class="comment"># 3. Optional Docker + coturn stack</span>
+docker compose --env-file .env -f deploy/docker-compose.yml --profile relay up -d --build</code></pre>
+        <p class="small">Put it behind TLS and proxy <code>/ws</code> and <code>/relay</code>. Set <code>SOURCE_REPO_URL</code> and <code>SOURCE_TARBALL_URL</code> so <code>/api/config</code> and the status page surface your RCP-NET source offer.</p>
       </div>
     </section>
 
-    <section class="section section-alt" id="download">
-      <div class="container split-grid download-grid">
-        <div class="reveal">
-          <span class="eyebrow">Get HawserDesk</span>
-          <h2>Source today. Your build pipeline next.</h2>
-          <p class="section-lede">HawserDesk is a Rust + Tauri 2 workspace with a shared protocol package, Node rendezvous server, and headless CLI. Build MSI, NSIS EXE, portable ZIP, AppImage, and deb from the public source.</p>
-          <div class="hero-actions">
-            <a class="btn btn-primary" href="https://github.com/Canyon-Lake-Labs/hawserdesk" target="_blank" rel="noreferrer">Clone on GitHub</a>
-            <a class="btn btn-ghost" href="https://github.com/Canyon-Lake-Labs/hawserdesk/blob/main/LICENSE" target="_blank" rel="noreferrer">Read the license</a>
+    <section class="section" id="build">
+      <div class="wrap">
+        <h2>Build from source</h2>
+        <div class="build-grid">
+          <div>
+            <h3>Desktop app</h3>
+            <pre><code>npm install
+npm test
+npm run tauri:build</code></pre>
+            <p class="small">Windows: MSI, NSIS currentUser EXE, and portable ZIP. Linux: AppImage and deb.</p>
           </div>
-          <div class="chips">
-            <span>No accounts</span><span>No telemetry</span><span>No invite wall</span><span>No vendor lock-in</span>
+          <div>
+            <h3>Headless CLI</h3>
+            <pre><code>cargo run --manifest-path crates/hawserdesk-cli/Cargo.toml -- \
+  signaling-check --server http://127.0.0.1:21114</code></pre>
+            <p class="small">Commands: <code>verify-code</code>, <code>signaling-check</code>, <code>config-check</code>, <code>relay-check</code>.</p>
           </div>
         </div>
-        <div class="platform-card reveal">
-          <div class="platform-row"><span class="platform-badge">WIN</span><div><strong>Windows installers</strong><small>MSI · NSIS currentUser EXE · portable ZIP · embedded WebView2 · offline profile</small></div></div>
-          <div class="platform-row"><span class="platform-badge">LINUX</span><div><strong>Linux packages</strong><small>AppImage · deb · one-command bootstrap script for apt / dnf / pacman</small></div></div>
-          <div class="platform-row"><span class="platform-badge">CLI</span><div><strong>Headless diagnostics</strong><small>verify-code · signaling-check · config-check · relay-check</small></div></div>
-          <div class="platform-row"><span class="platform-badge">CI</span><div><strong>Reproducible builds</strong><small>GitHub Actions + Forgejo workflows · lockfiles · SHA-256 checksums · optional signatures</small></div></div>
-        </div>
+        <p class="links"><a href="https://github.com/Canyon-Lake-Labs/hawserdesk" target="_blank" rel="noreferrer">Source on GitHub</a> · <a href="https://github.com/Canyon-Lake-Labs/hawserdesk/tree/main/server" target="_blank" rel="noreferrer">Server source</a> · <a href="https://github.com/Canyon-Lake-Labs/hawserdesk/blob/main/docs/verification-checklist.md" target="_blank" rel="noreferrer">Verification checklist</a></p>
       </div>
     </section>
   </main>
 
   <footer class="site-footer">
-    <div class="container footer-grid">
-      <div>
-        <a class="brand" href="#top">
-          <span class="brand-mark" aria-hidden="true"><img src="./logo.svg" alt="" /></span>
-          <span>HawserDesk</span>
-        </a>
-        <p class="footer-note">Consent-first, end-to-end encrypted remote help.<br/>A separate successor to Towline — not the archived Towline repo and not affiliated with RustDesk or AnyDesk.</p>
-      </div>
-      <div class="footer-links">
-        <div><strong>Project</strong><a href="#features">Features</a><a href="#security">Security</a><a href="#self-host">Self-host</a></div>
-        <div><strong>Source</strong><a href="https://github.com/Canyon-Lake-Labs/hawserdesk" target="_blank" rel="noreferrer">GitHub repository</a><a href="https://github.com/Canyon-Lake-Labs/hawserdesk/tree/main/server" target="_blank" rel="noreferrer">Server source</a><a href="https://github.com/Canyon-Lake-Labs/hawserdesk/blob/main/LICENSE" target="_blank" rel="noreferrer">CLL-RCP-NET-A3C-1.0</a></div>
-      </div>
-    </div>
-    <div class="container footer-bottom">
+    <div class="wrap footer-inner">
       <span>© <span id="year">2026</span> Canyon Lake Labs</span>
-      <span>hawserdesk.canyonlakelabs.com · Canyon Lake Labs</span>
+      <span>hawserdesk.canyonlakelabs.com</span>
     </div>
   </footer>
 

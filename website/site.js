@@ -14,36 +14,6 @@
       }
     });
   }
-
   const year = document.getElementById('year');
   if (year) year.textContent = String(new Date().getFullYear());
-
-  const reveals = document.querySelectorAll('.reveal');
-  if ('IntersectionObserver' in window) {
-    const observer = new IntersectionObserver(entries => {
-      for (const entry of entries) {
-        if (entry.isIntersecting) {
-          entry.target.classList.add('visible');
-          observer.unobserve(entry.target);
-        }
-      }
-    }, { threshold: 0.12, rootMargin: '0px 0px -40px' });
-    reveals.forEach(el => observer.observe(el));
-  } else {
-    reveals.forEach(el => el.classList.add('visible'));
-  }
-
-  document.addEventListener('click', async event => {
-    const button = event.target instanceof Element ? event.target.closest('.copy-btn') : null;
-    if (!button) return;
-    const text = button.getAttribute('data-copy') || '';
-    try {
-      await navigator.clipboard.writeText(text);
-      const old = button.textContent;
-      button.textContent = 'Copied';
-      setTimeout(() => { button.textContent = old; }, 1500);
-    } catch {
-      button.textContent = 'Select & copy';
-    }
-  });
 })();
