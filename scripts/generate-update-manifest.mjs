@@ -49,13 +49,17 @@ function platformEntry(file) {
   return { signature: sig, url: `${baseUrl}/${encodeURIComponent(path.basename(file))}` };
 }
 
-const winFile = findArtifact(/x64-setup\.exe$/i) || findArtifact(/\.msi$/i);
+const winFile = findArtifact(/x64-setup\.exe$/i);
+const msiFile = findArtifact(/_en-US\.msi$/i);
 const linuxFile = findArtifact(/\.AppImage$/);
 const macFile = findArtifact(/\.app\.tar\.gz$/);
 
 const platforms = {};
 const win = platformEntry(winFile);
-if (win) platforms['windows-x86_64'] = win;
+if (win) platforms['windows-x86_64'] = platforms['windows-x86_64-nsis'] = win;
+// MSI installs must update with the MSI, or Windows ends up with two copies.
+const msi = platformEntry(msiFile);
+if (msi) platforms['windows-x86_64-msi'] = msi;
 const linux = platformEntry(linuxFile);
 if (linux) platforms['linux-x86_64'] = linux;
 const mac = platformEntry(macFile);

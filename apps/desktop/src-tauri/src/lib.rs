@@ -9,13 +9,34 @@ mod state;
 mod updater;
 
 use state::AppState;
+use tauri::Emitter;
+use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Modifiers, Shortcut, ShortcutState};
 
 pub fn run() {
     tauri::Builder::default()
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .plugin(tauri_plugin_global_shortcut::Builder::new().build())
+        .setup(|app| {
+            // Works even when the helper has moved focus elsewhere.
+            let kill = Shortcut::new(Some(Modifiers::CONTROL | Modifiers::ALT | Modifiers::SHIFT), Code::KeyK);
+            let registered = app.global_shortcut().on_shortcut(kill, |app, _, event| {
+                if event.state() == ShortcutState::Pressed {
+                    let _ = app.run_on_main_thread(input::input_stop);
+                    let _ = app.emit("kill-session", ());
+                }
+            });
+            if let Err(err) = registered {
+                eprintln!("emergency shortcut unavailable: {err}");
+            }
+            Ok(())
+        })
         .plugin(tauri_plugin_process::init())
         .plugin(tauri_plugin_dialog::init())
         .manage(AppState::new())
         .invoke_handler(tauri::generate_handler![
+            input::input_start,
+            input::input_stop,
+            input::input_event,
             commands::get_bootstrap,
             commands::set_server_url,
             commands::create_host_session,

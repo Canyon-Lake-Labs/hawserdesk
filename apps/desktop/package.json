@@ -1,6 +1,6 @@
 {
   "name": "@hawserdesk/desktop",
-  "version": "0.1.4",
+  "version": "0.1.5",
   "private": true,
   "license": "LicenseRef-CLL-RCP-NET-A3C-1.0",
   "type": "module",

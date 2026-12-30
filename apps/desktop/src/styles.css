@@ -64,6 +64,12 @@ dialog::backdrop { background: rgb(0 0 0 / .5); }
   #session { grid-template: auto minmax(0, 3fr) minmax(0, 2fr) / minmax(0, 1fr); }
 }
 
+select { font: inherit; color: inherit; background: #22304a; border: 1px solid var(--line); border-radius: 9px; padding: 7px 8px; }
+.bar { flex-wrap: wrap; }
+.check.tight { margin-top: 8px; }
+.stage.controlling { cursor: crosshair; touch-action: none; }
+button[aria-pressed=true]#control-toggle { border-color: #e8b100; color: #ffd257; }
+
 /* Glass: translucent fill, blur, and a lit top edge. */
 header, #home section, aside, .bar, dialog {
   background: var(--surface);

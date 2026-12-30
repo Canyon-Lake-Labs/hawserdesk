@@ -7,6 +7,12 @@ import { sha256 } from '@noble/hashes/sha2.js';
 import { bytesToHex, utf8ToBytes } from '@noble/hashes/utils.js';
 
 export type Role = 'host' | 'helper';
+export type InputMsg =
+  | { k: 'move'; x: number; y: number }
+  | { k: 'button'; b: number; down: boolean }
+  | { k: 'wheel'; dx: number; dy: number }
+  | { k: 'key'; key: string; down: boolean };
+export type Quality = 'auto' | 'sharp' | 'smooth';
 export interface Stats { path: 'direct' | 'relay'; rttMs: number | null; fps: number | null; }
 export interface Events {
   status(text: string): void;
@@ -16,6 +22,11 @@ export interface Events {
   connected(peerName: string): void;
   video?(stream: MediaStream): void;
   chat(text: string): void;
+  clipboard(text: string): void;
+  /** Host only: validated by the Rust side, delivered only while control is on. */
+  input?(event: InputMsg): void;
+  /** Helper only: the host switched control on or off. */
+  control?(on: boolean): void;
   file(name: string, data: Blob): void;
   progress(text: string): void;
   ended(reason: string): void;
@@ -36,6 +47,10 @@ export class Session {
   private ws: WebSocket;
   private pc: RTCPeerConnection | null = null;
   private dc: RTCDataChannel | null = null;
+  // Input has its own channel so file chunks can't queue ahead of it.
+  private inputDc: RTCDataChannel | null = null;
+  private controlOn = false;
+  private restarted = false;
   private cpace: CpaceHandshake | null = null;
   private key: Uint8Array | null = null;
   private verified = false;
@@ -52,7 +67,7 @@ export class Session {
   constructor(private role: Role, private opts: Options, private ev: Events) {
     ev.status('Connecting to server…');
     this.ws = new WebSocket(wsUrl(opts.server));
-    this.ws.onopen = () => this.tx({ type: 'hello', role, id: role === 'host' ? opts.hostId : undefined, name: opts.name, version: '0.1.4', token: opts.token || undefined });
+    this.ws.onopen = () => this.tx({ type: 'hello', role, id: role === 'host' ? opts.hostId : undefined, name: opts.name, version: '0.1.5', token: opts.token || undefined });
     // Serialised: CPace and SDP steps must not interleave.
     this.ws.onmessage = e => { this.queue = this.queue.then(() => this.handle(JSON.parse(String(e.data)))).catch(err => this.fail(err)); };
     this.ws.onclose = () => { if (!this.done && !this.verified) this.finish('Could not reach the server, or it closed the connection.'); };
@@ -85,7 +100,7 @@ export class Session {
           if (this.done || this.sid !== m.sid) { stream?.getTracks().forEach(t => t.stop()); return; }
           if (!stream) { this.tx({ type: 'reject', sid: this.sid }); this.finish('You declined the request.'); return; }
           this.stream = stream;
-          stream.getVideoTracks()[0]?.addEventListener('ended', () => this.close('Screen sharing stopped'));
+          stream.getVideoTracks()[0]?.addEventListener('ended', () => { if (this.stream === stream) this.close('Screen sharing stopped'); });
           this.tx({ type: 'accept', sid: this.sid });
         }).catch(err => this.fail(err));
         break;
@@ -149,16 +164,27 @@ export class Session {
     const pc = this.pc = new RTCPeerConnection({ iceServers: [{ urls: config.stun }, ...config.turn] });
     pc.onicecandidate = e => { if (e.candidate) this.rtc({ candidate: e.candidate }); };
     pc.onconnectionstatechange = () => {
-      if (pc.connectionState === 'failed') this.close('Peer connection failed. A TURN relay may be needed.');
+      if (pc.connectionState !== 'failed') return;
+      const give = () => this.close('Peer connection failed. A TURN relay may be needed.');
+      if (this.role === 'helper') { this.timers.push(setTimeout(() => { if (pc.connectionState !== 'connected') give(); }, 15000)); return; }
+      if (this.restarted) { give(); return; }
+      // One ICE restart, e.g. after the network changed under us.
+      this.restarted = true;
+      this.queue = this.queue.then(async () => {
+        pc.restartIce();
+        await pc.setLocalDescription();
+        this.rtc({ description: pc.localDescription });
+      }).catch(err => this.fail(err));
     };
     pc.ontrack = e => this.ev.video?.(e.streams[0]);
     if (this.role === 'host') {
       this.stream!.getTracks().forEach(t => pc.addTrack(t, this.stream!));
       this.wire(pc.createDataChannel('ctl'));
+      this.wireInput(pc.createDataChannel('input'));
       await pc.setLocalDescription();
       this.rtc({ description: pc.localDescription });
     } else {
-      pc.ondatachannel = e => this.wire(e.channel);
+      pc.ondatachannel = e => e.channel.label === 'input' ? this.wireInput(e.channel) : this.wire(e.channel);
     }
     await this.drain();
   }
@@ -171,6 +197,15 @@ export class Session {
     dc.onmessage = e => this.onData(e.data);
   }
 
+  private wireInput(dc: RTCDataChannel): void {
+    this.inputDc = dc;
+    if (this.role !== 'host') return;
+    dc.onmessage = e => {
+      if (!this.controlOn) return;
+      try { this.ev.input?.(JSON.parse(e.data)); } catch { /* ignore malformed input */ }
+    };
+  }
+
   private onData(data: string | ArrayBuffer): void {
     const f = this.inbound;
     if (typeof data !== 'string') {
@@ -181,6 +216,9 @@ export class Session {
     } else {
       const m = JSON.parse(data);
       if (m.t === 'chat') { this.ev.chat(String(m.text).slice(0, 2000)); return; }
+      if (m.t === 'clip') { this.ev.clipboard(String(m.text).slice(0, 100_000)); return; }
+      if (m.t === 'control' && this.role === 'helper') { this.ev.control?.(m.on === true); return; }
+      if (m.t === 'quality' && this.role === 'host') { void this.setQuality(m.q).catch(() => {}); return; }
       if (m.t !== 'file') return;
       if (this.opts.allowFiles === false || !(m.size >= 0 && m.size <= MAX_FILE)) { this.inbound = null; return; }
       this.inbound = { name: String(m.name).replace(/[\\/\x00-\x1f]/g, '_').slice(0, 200), size: m.size, got: 0, parts: [] };
@@ -198,6 +236,45 @@ export class Session {
     if (this.dc?.readyState !== 'open') return false;
     this.dc.send(JSON.stringify({ t: 'chat', text }));
     return true;
+  }
+
+  private send(msg: object): boolean {
+    if (this.dc?.readyState !== 'open') return false;
+    this.dc.send(JSON.stringify(msg));
+    return true;
+  }
+  sendClipboard(text: string): boolean { return text.length <= 100_000 && this.send({ t: 'clip', text }); }
+  requestQuality(q: Quality): void { this.send({ t: 'quality', q }); }
+  /** Host: switch remote control on or off and tell the helper. */
+  setControl(on: boolean): void { this.controlOn = on; this.send({ t: 'control', on }); }
+
+  sendInput(event: InputMsg): void {
+    const dc = this.inputDc;
+    // Stale pointer positions are worthless; drop them when backed up.
+    if (dc?.readyState !== 'open' || (event.k === 'move' && dc.bufferedAmount > 16_384)) return;
+    dc.send(JSON.stringify(event));
+  }
+
+  private async setQuality(q: Quality): Promise<void> {
+    const sender = this.pc?.getSenders().find(s => s.track?.kind === 'video');
+    if (!sender) return;
+    const params = sender.getParameters();
+    const enc = params.encodings?.[0];
+    if (enc) enc.maxBitrate = q === 'sharp' ? 12_000_000 : q === 'smooth' ? 6_000_000 : undefined;
+    params.degradationPreference = q === 'sharp' ? 'maintain-resolution' : q === 'smooth' ? 'maintain-framerate' : 'balanced';
+    await sender.setParameters(params);
+    await sender.track!.applyConstraints({ frameRate: q === 'smooth' ? 60 : 30 });
+  }
+
+  /** Host: share a different screen without reconnecting. */
+  async replaceScreen(stream: MediaStream): Promise<void> {
+    const track = stream.getVideoTracks()[0];
+    const sender = this.pc?.getSenders().find(s => s.track?.kind === 'video');
+    if (!sender || !track) { stream.getTracks().forEach(t => t.stop()); return; }
+    await sender.replaceTrack(track);
+    this.stream?.getTracks().forEach(t => t.stop());
+    this.stream = stream;
+    track.addEventListener('ended', () => { if (this.stream === stream) this.close('Screen sharing stopped'); });
   }
 
   async sendFile(file: File): Promise<void> {

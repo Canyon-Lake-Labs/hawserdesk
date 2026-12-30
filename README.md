@@ -21,7 +21,7 @@ HawserDesk is licensed under the **Canyon Lake Labs Reciprocal Network License (
 
 ### Not implemented yet
 
-Remote mouse/keyboard control, clipboard sync, audio, recording, LAN discovery and self-update are not available in the app. Some Rust scaffolding for them exists but the UI does not use it.
+Automatic clipboard sync, audio, recording, LAN discovery and unattended access are not available. Remote control works on the host's primary screen and cannot drive elevated (administrator) windows. Some Rust scaffolding for them exists but the UI does not use it.
 
 Servers must run 0.1.4 or later: older ones reject the app's WebSocket `Origin`. Set `HAWSERDESK_ORIGINS` to allow extra origins.
 

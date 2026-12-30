@@ -37,6 +37,9 @@ jobs:
         run: npm run build:web
       - name: Build Tauri AppImage + deb
         run: npm run tauri:build -- --bundles appimage,deb,rpm
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
       - name: Checksums (+ optional detached signatures)
         run: bash scripts/checksums.sh apps/desktop/src-tauri/target/release/bundle
       - uses: actions/upload-artifact@v4
@@ -73,6 +76,9 @@ jobs:
       - name: Build MSI + NSIS EXE (per-user currentUser, embedded WebView2 bootstrapper)
         shell: pwsh
         run: pwsh -NoProfile -File scripts/build-windows.ps1 -SkipTests
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
       - name: Build portable -win64-portable.zip
         shell: pwsh
         run: pwsh -NoProfile -File scripts/package-portable.ps1
@@ -106,6 +112,9 @@ jobs:
       - name: Build MSI + NSIS with embeddable offline WebView2 installer
         shell: pwsh
         run: pwsh -NoProfile -File scripts/build-windows.ps1 -Offline -SkipTests
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
       - name: Checksums
         shell: bash
         run: bash scripts/checksums.sh apps/desktop/src-tauri/target/release/bundle
@@ -142,6 +151,9 @@ jobs:
           npm run test:cli
       - name: Build universal macOS app + DMG
         run: bash scripts/build-macos.sh
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
       - name: Checksums
         run: bash scripts/checksums.sh apps/desktop/src-tauri/target/universal-apple-darwin/release/bundle
       - uses: actions/upload-artifact@v4
@@ -153,3 +165,32 @@ jobs:
             apps/desktop/src-tauri/target/universal-apple-darwin/release/bundle/macos/*.sig
             apps/desktop/src-tauri/target/universal-apple-darwin/release/bundle/SHA256SUMS.txt*
           retention-days: 14
+
+  release:
+    name: Publish release and update manifest
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [linux, windows-standard, windows-offline-webview2, macos]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: dl
+      - name: Collect files, write latest.json, publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir out
+          find dl/hawserdesk-linux dl/hawserdesk-windows dl/hawserdesk-macos -type f ! -name 'SHA256SUMS*' -exec cp {} out/ \;
+          for f in $(find dl/hawserdesk-windows-offline-webview2 -name '*.msi' -o -name '*-setup.exe'); do
+            b=$(basename "$f"); cp "$f" "out/${b%.*}-offline-webview2.${b##*.}"
+          done
+          version=${GITHUB_REF_NAME#v}
+          node scripts/generate-update-manifest.mjs --version "$version" \
+            --base-url "https://github.com/$GITHUB_REPOSITORY/releases/download/$GITHUB_REF_NAME" \
+            --artifacts out --out out/latest.json
+          (cd out && sha256sum * > ../sums && mv ../sums SHA256SUMS.txt)
+          gh release create "$GITHUB_REF_NAME" out/* --title "HawserDesk $version" --generate-notes --verify-tag

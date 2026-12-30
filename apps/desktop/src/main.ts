@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: LicenseRef-CLL-RCP-NET-A3C-1.0
 import './styles.css';
 import { getCurrentWindow } from '@tauri-apps/api/window';
-import { Session, type Events, type Role } from './net';
+import { Session, type Events, type Quality, type Role } from './net';
+import { invoke } from '@tauri-apps/api/core';
+import { listen } from '@tauri-apps/api/event';
+import { attachRemoteInput } from './remote-input';
 
 const DEFAULT_SERVER = 'https://hawserdesk-api.canyonlakelabs.com';
 const ALPHABET = '23456789ABCDEFGHJKMNPQRSTUVWXYZ';
@@ -16,6 +19,8 @@ let session: Session | null = null;
 let account: { name: string; email: string; peer_id: string } | null = null;
 let statsTimer = 0;
 
+const isTauri = '__TAURI_INTERNALS__' in window;
+let shared: MediaStream | null = null;
 const server = () => store.get('server') || DEFAULT_SERVER;
 const random = (n: number) => crypto.getRandomValues(new Uint32Array(1))[0] % n;
 const newCode = () => Array.from({ length: 8 }, () => ALPHABET[random(ALPHABET.length)]).join('');
@@ -52,7 +57,36 @@ async function setFullscreen(on: boolean): Promise<void> {
 }
 const isFull = () => document.body.classList.contains('full');
 
+// Host side of remote control. The screen we inject into is the primary one, so
+// only allow it when the shared picture has that screen's shape.
+async function hostControl(on: boolean): Promise<void> {
+  const button = $('control-toggle');
+  try {
+    if (on) {
+      if (!isTauri) throw new Error('Remote control needs the desktop app.');
+      const [w, h] = await invoke<[number, number]>('input_start');
+      const s = shared?.getVideoTracks()[0]?.getSettings() as MediaTrackSettings & { displaySurface?: string } | undefined;
+      if (!s?.width || !s.height || (s.displaySurface && s.displaySurface !== 'monitor') || Math.abs(s.width / s.height - w / h) > 0.02) {
+        await invoke('input_stop');
+        throw new Error('To allow control, share your whole main screen.');
+      }
+    } else if (isTauri) await invoke('input_stop');
+  } catch (err) {
+    on = false;
+    logLine(err instanceof Error ? err.message : String(err), true);
+  }
+  session?.setControl(on);
+  button.setAttribute('aria-pressed', String(on));
+  button.textContent = on ? 'Stop control' : 'Allow control';
+  $('sharing-detail').textContent = on ? 'They can see your screen and use your mouse and keyboard. Ctrl+Alt+Shift+K ends the session.' : 'They can watch, chat and send files. They cannot control your mouse or keyboard.';
+}
+
+const remote = attachRemoteInput($('stage'), $<HTMLVideoElement>('screen'), e => session?.sendInput(e));
+
 function reset(): void {
+  remote.enable(false);
+  if (isTauri) void invoke('input_stop');
+  shared = null;
   if (isFull()) void setFullscreen(false);
   session = null;
   clearInterval(statsTimer);
@@ -74,7 +108,7 @@ function askConsent(name: string): Promise<MediaStream | null> {
     $('consent-yes').onclick = () => {
       // Must run directly in the click: screen capture requires a user gesture.
       navigator.mediaDevices.getDisplayMedia({ video: true, audio: false })
-        .then(resolve, () => reject(new Error('Screen sharing was cancelled or is not available.')));
+        .then(stream => { shared = stream; resolve(stream); }, () => reject(new Error('Screen sharing was cancelled or is not available.')));
       dialog.close();
     };
     $('consent-no').onclick = () => { dialog.close(); resolve(null); };
@@ -108,12 +142,30 @@ function start(role: Role, hostId: string, code: string): void {
       $('peer-name').textContent = role === 'host' ? `Sharing with ${name}` : `Viewing ${name}`;
       $('screen').hidden = role === 'host';
       $('zoom').hidden = role === 'host';
+      for (const id of ['keys', 'quality']) $(id).hidden = role === 'host';
+      for (const id of ['control-toggle', 'screen-change']) $(id).hidden = role !== 'host';
+      $('keys').hidden = true;
+      $<HTMLSelectElement>('quality').value = 'auto';
+      if (role === 'host') void hostControl(input('allow-control').checked);
       $('sharing').hidden = role !== 'host';
       if (role === 'helper') remember(hostId, name);
       statsTimer = window.setInterval(async () => {
         const s = await session?.stats();
         if (s) $('stats').textContent = [s.path === 'relay' ? 'Relayed' : 'Direct', s.rttMs != null && `${s.rttMs} ms`, s.fps != null && `${s.fps} fps`].filter(Boolean).join(' · ');
       }, 2000);
+    },
+    input: event => { void invoke('input_event', { event }).catch(() => {}); },
+    control: on => {
+      remote.enable(on);
+      $('keys').hidden = !on;
+      logLine(on ? 'You can now control their computer. Click the screen to type.' : 'Remote control is off.', true);
+      if (on) $('stage').focus();
+    },
+    clipboard: text => {
+      const b = document.createElement('button');
+      b.textContent = `Copy their clipboard (${text.length} characters)`;
+      b.onclick = () => void navigator.clipboard.writeText(text).then(() => { b.textContent = 'Copied'; });
+      logLine('').append(b);
     },
     video: stream => {
       const video = $<HTMLVideoElement>('screen');
@@ -212,6 +264,45 @@ input('file').onchange = async () => {
   try { await session?.sendFile(file); logLine(`Sent ${file.name}`, true); }
   catch (err) { logLine(err instanceof Error ? err.message : 'Send failed', true); }
 };
+$('control-toggle').onclick = () => void hostControl($('control-toggle').getAttribute('aria-pressed') !== 'true');
+$('screen-change').onclick = () => {
+  navigator.mediaDevices.getDisplayMedia({ video: true, audio: false }).then(async stream => {
+    const controlling = $('control-toggle').getAttribute('aria-pressed') === 'true';
+    if (controlling) await hostControl(false);
+    shared = stream;
+    await session?.replaceScreen(stream);
+    if (controlling) await hostControl(true);
+  }).catch(() => logLine('Screen was not changed.', true));
+};
+$<HTMLSelectElement>('quality').onchange = e => session?.requestQuality((e.target as HTMLSelectElement).value as Quality);
+$<HTMLSelectElement>('keys').onchange = e => {
+  const select = e.target as HTMLSelectElement;
+  if (select.value) remote.combo(select.value.split('+'));
+  select.value = '';
+  $('stage').focus();
+};
+$('clip').onclick = () => void navigator.clipboard.readText().then(
+  text => logLine(text && session?.sendClipboard(text) ? 'Clipboard sent' : 'Nothing sent (empty or over 100,000 characters)', true),
+  () => logLine('Could not read the clipboard.', true));
+if (isTauri) void listen('kill-session', () => session?.close('Stopped with the emergency shortcut'));
+
+async function checkUpdate(quiet: boolean): Promise<void> {
+  if (!isTauri) { if (!quiet) $('update-status').textContent = 'Updates apply to the desktop app.'; return; }
+  try {
+    const result = await invoke<{ available: boolean; message: string }>('check_for_updates');
+    $('update-status').textContent = result.message;
+    $('update-install').hidden = !result.available;
+    if (result.available) $('settings-open').textContent = 'Settings (update available)';
+  } catch (err) { $('update-status').textContent = String(err); }
+}
+$('update-check').onclick = () => void checkUpdate(false);
+$('update-install').onclick = () => {
+  if (session) { $('update-status').textContent = 'End the current session first.'; return; }
+  $('update-status').textContent = 'Downloading…';
+  invoke('install_update').catch(err => { $('update-status').textContent = String(err); });
+};
+void checkUpdate(true);
+
 $('fullscreen').onclick = () => void setFullscreen(!isFull());
 $('zoom').onclick = () => $('zoom').setAttribute('aria-pressed', String($('screen').parentElement!.classList.toggle('actual')));
 $('chat-toggle').onclick = () => {
@@ -222,6 +313,7 @@ $('chat-toggle').onclick = () => {
 // Browser-level exit (Esc) must restore the header too.
 document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement && isFull()) void setFullscreen(false); });
 document.addEventListener('keydown', e => {
+  if (e.defaultPrevented) return; // already forwarded to the remote computer
   if (e.key === 'F11') { e.preventDefault(); void setFullscreen(!isFull()); }
   if (e.key === 'Escape' && isFull()) void setFullscreen(false);
   if (e.ctrlKey && e.altKey && e.shiftKey && e.key.toLowerCase() === 'k') session?.close();

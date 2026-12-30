@@ -28,6 +28,8 @@
         <button id="host-stop" hidden>Cancel</button>
       </div>
       <label class="check"><input type="checkbox" id="allow-files" checked /> Let the helper send me files</label>
+      <label class="check tight"><input type="checkbox" id="allow-control" /> Let the helper use my mouse and keyboard</label>
+      <p class="hint">Stop at any time with Ctrl+Alt+Shift+K.</p>
     </section>
 
     <section>
@@ -51,14 +53,19 @@
       <span id="peer-name"></span>
       <span id="stats" class="hint"></span>
       <span class="spacer"></span>
+      <button id="control-toggle" aria-pressed="false">Allow control</button>
+      <button id="screen-change">Change screen</button>
+      <select id="keys" aria-label="Send a key combination"><option value="">Send keys…</option><option value="Alt+Tab">Alt+Tab</option><option value="Meta">Windows key</option><option value="Meta+r">Win+R</option><option value="Control+Shift+Escape">Task Manager</option></select>
+      <select id="quality" aria-label="Picture quality"><option value="auto">Auto quality</option><option value="sharp">Sharper text</option><option value="smooth">Smoother motion</option></select>
+      <button id="clip">Send clipboard</button>
       <button id="zoom" aria-pressed="false">Actual size</button>
       <button id="chat-toggle" aria-pressed="true">Chat</button>
       <button id="fullscreen" title="F11">Full screen</button>
       <button id="disconnect" class="danger">Disconnect</button>
     </div>
-    <div class="stage">
+    <div class="stage" id="stage" tabindex="0">
       <video id="screen" autoplay playsinline muted></video>
-      <p id="sharing" hidden>Your screen is being shared.<br /><span class="hint">They can watch, chat and send files. They cannot control your mouse or keyboard.</span></p>
+      <p id="sharing" hidden>Your screen is being shared.<br /><span class="hint"><span id="sharing-detail"></span></span></p>
     </div>
     <aside>
       <ul id="log"></ul>
@@ -87,6 +94,8 @@
       <label>Server <input id="set-server" type="url" required /></label>
       <div class="row end"><button type="button" id="settings-close">Close</button><button class="primary">Save</button></div>
     </form>
+    <div class="row"><button id="update-check">Check for updates</button><button id="update-install" class="primary" hidden>Install and restart</button></div>
+    <p id="update-status" class="hint" role="status"></p>
     <h3>Account <span class="hint">optional, keeps your ID the same across devices</span></h3>
     <form id="auth">
       <label>Email <input name="email" type="email" required /></label>
@@ -99,7 +108,7 @@
       <div class="row"><label class="filepick">Change picture<input type="file" id="avatar" accept="image/png,image/jpeg,image/webp,image/gif" /></label><button id="signout">Sign out</button></div>
     </div>
     <p id="auth-status" class="hint" role="status"></p>
-    <p class="hint">HawserDesk 0.1.4 · CLL-RCP-NET-A3C-1.0</p>
+    <p class="hint">HawserDesk 0.1.5 · CLL-RCP-NET-A3C-1.0</p>
   </dialog>
 
   <script type="module" src="/src/main.ts"></script>
